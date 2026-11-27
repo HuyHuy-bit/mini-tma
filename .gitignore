@@ -1,4 +1,5 @@
-*/**/__pycache__
+__pycache__/
+.ruff_cache/
 build/
 test/logs/*
 !.gitkeep
@@ -6,3 +7,8 @@ gds/**/*.gltf
 
 .DS_Store
 results.xml
+.venv/
+synth/runs/
+
+docs_huy/
+/*.local.md

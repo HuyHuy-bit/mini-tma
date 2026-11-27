@@ -1,6 +1,16 @@
 from typing import List
 from .logger import logger
 
+
+def unpack(signal, width):
+    bits = str(signal.value)
+    return [int(bits[i : i + width], 2) for i in range(0, len(bits), width)]
+
+
+def pack(values, width):
+    return int("".join(f"{value:0{width}b}" for value in values), 2)
+
+
 class Memory:
     def __init__(self, dut, addr_bits, data_bits, channels, name):
         self.dut = dut
@@ -22,51 +32,24 @@ class Memory:
             self.mem_write_ready = getattr(dut, f"{name}_mem_write_ready")
 
     def run(self):
-        mem_read_valid = [
-            int(str(self.mem_read_valid.value)[i:i+1], 2)
-            for i in range(0, len(str(self.mem_read_valid.value)), 1)
+        read_valid = unpack(self.mem_read_valid, 1)[: self.channels]
+        read_address = unpack(self.mem_read_address, self.addr_bits)
+        read_data = [
+            self.memory[address] if valid else 0 for valid, address in zip(read_valid, read_address)
         ]
+        self.mem_read_data.value = pack(read_data, self.data_bits)
+        self.mem_read_ready.value = pack(read_valid, 1)
 
-        mem_read_address = [
-            int(str(self.mem_read_address.value)[i:i+self.addr_bits], 2)
-            for i in range(0, len(str(self.mem_read_address.value)), self.addr_bits)
-        ]
-        mem_read_ready = [0] * self.channels
-        mem_read_data = [0] * self.channels
+        if self.name == "program":
+            return
 
-        for i in range(self.channels):
-            if mem_read_valid[i] == 1:
-                mem_read_data[i] = self.memory[mem_read_address[i]]
-                mem_read_ready[i] = 1
-            else:
-                mem_read_ready[i] = 0
-
-        self.mem_read_data.value = int(''.join(format(d, '0' + str(self.data_bits) + 'b') for d in mem_read_data), 2)
-        self.mem_read_ready.value = int(''.join(format(r, '01b') for r in mem_read_ready), 2)
-
-        if self.name != "program":
-            mem_write_valid = [
-                int(str(self.mem_write_valid.value)[i:i+1], 2)
-                for i in range(0, len(str(self.mem_write_valid.value)), 1)
-            ]
-            mem_write_address = [
-                int(str(self.mem_write_address.value)[i:i+self.addr_bits], 2)
-                for i in range(0, len(str(self.mem_write_address.value)), self.addr_bits)
-            ]
-            mem_write_data = [
-                int(str(self.mem_write_data.value)[i:i+self.data_bits], 2)
-                for i in range(0, len(str(self.mem_write_data.value)), self.data_bits)
-            ]
-            mem_write_ready = [0] * self.channels
-
-            for i in range(self.channels):
-                if mem_write_valid[i] == 1:
-                    self.memory[mem_write_address[i]] = mem_write_data[i]
-                    mem_write_ready[i] = 1
-                else:
-                    mem_write_ready[i] = 0
-
-            self.mem_write_ready.value = int(''.join(format(w, '01b') for w in mem_write_ready), 2)
+        write_valid = unpack(self.mem_write_valid, 1)[: self.channels]
+        write_address = unpack(self.mem_write_address, self.addr_bits)
+        write_data = unpack(self.mem_write_data, self.data_bits)
+        for valid, address, data in zip(write_valid, write_address, write_data):
+            if valid:
+                self.memory[address] = data
+        self.mem_write_ready.value = pack(write_valid, 1)
 
     def write(self, address, data):
         if address < len(self.memory):
@@ -79,7 +62,7 @@ class Memory:
     def display(self, rows, decimal=True):
         logger.info("\n")
         logger.info(f"{self.name.upper()} MEMORY")
-        
+
         table_size = (8 * 2) + 3
         logger.info("+" + "-" * (table_size - 3) + "+")
 
@@ -93,7 +76,7 @@ class Memory:
                     row = f"| {i:<4} | {data:<4}"
                     logger.info(row + " " * (table_size - len(row) - 1) + "|")
                 else:
-                    data_bin = format(data, f'0{16}b')
+                    data_bin = format(data, f"0{16}b")
                     row = f"| {i:<4} | {data_bin} |"
                     logger.info(row + " " * (table_size - len(row) - 1) + "|")
         logger.info("+" + "-" * (table_size - 3) + "+")

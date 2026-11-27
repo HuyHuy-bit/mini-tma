@@ -1,0 +1,7 @@
+DESIGN_NAME: gpu
+# Run make compile before synthesis.
+VERILOG_FILES: dir::../build/gpu.v
+CLOCK_PORT: clk
+# Baseline comparisons stop at OpenROAD.STAPrePNR.
+CLOCK_PERIOD: 6.7
+SYNTH_STRATEGY: AREA 3

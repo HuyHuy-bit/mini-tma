@@ -1,10 +1,7 @@
 `default_nettype none
 `timescale 1ns/1ns
 
-// COMPUTE CORE
-// > Handles processing 1 block at a time
-// > The core also has it's own scheduler to manage control flow
-// > Each core contains 1 fetcher & decoder, and register files, ALUs, LSUs, PC for each thread
+// One scheduler, fetcher and decoder drive the execution lanes of a block.
 module core #(
     parameter DATA_MEM_ADDR_BITS = 8,
     parameter DATA_MEM_DATA_BITS = 8,
@@ -44,7 +41,6 @@ module core #(
     reg [2:0] fetcher_state;
     reg [15:0] instruction;
 
-    // Intermediate Signals
     reg [7:0] current_pc;
     wire [7:0] next_pc[THREADS_PER_BLOCK-1:0];
     reg [7:0] rs[THREADS_PER_BLOCK-1:0];
@@ -61,17 +57,16 @@ module core #(
     reg [7:0] decoded_immediate;
 
     // Decoded Control Signals
-    reg decoded_reg_write_enable;           // Enable writing to a register
-    reg decoded_mem_read_enable;            // Enable reading from memory
-    reg decoded_mem_write_enable;           // Enable writing to memory
-    reg decoded_nzp_write_enable;           // Enable writing to NZP register
-    reg [1:0] decoded_reg_input_mux;        // Select input to register
-    reg [1:0] decoded_alu_arithmetic_mux;   // Select arithmetic operation
-    reg decoded_alu_output_mux;             // Select operation in ALU
-    reg decoded_pc_mux;                     // Select source of next PC
+    reg decoded_reg_write_enable;
+    reg decoded_mem_read_enable;
+    reg decoded_mem_write_enable;
+    reg decoded_nzp_write_enable;
+    reg [1:0] decoded_reg_input_mux;
+    reg [1:0] decoded_alu_arithmetic_mux;
+    reg decoded_alu_output_mux;
+    reg decoded_pc_mux;
     reg decoded_ret;
 
-    // Fetcher
     fetcher #(
         .PROGRAM_MEM_ADDR_BITS(PROGRAM_MEM_ADDR_BITS),
         .PROGRAM_MEM_DATA_BITS(PROGRAM_MEM_DATA_BITS)
@@ -88,7 +83,6 @@ module core #(
         .instruction(instruction) 
     );
 
-    // Decoder
     decoder decoder_instance (
         .clk(clk),
         .reset(reset),
@@ -110,7 +104,6 @@ module core #(
         .decoded_ret(decoded_ret)
     );
 
-    // Scheduler
     scheduler #(
         .THREADS_PER_BLOCK(THREADS_PER_BLOCK),
     ) scheduler_instance (
@@ -128,11 +121,9 @@ module core #(
         .done(done)
     );
 
-    // Dedicated ALU, LSU, registers, & PC unit for each thread this core has capacity for
     genvar i;
     generate
         for (i = 0; i < THREADS_PER_BLOCK; i = i + 1) begin : threads
-            // ALU
             alu alu_instance (
                 .clk(clk),
                 .reset(reset),
@@ -145,7 +136,6 @@ module core #(
                 .alu_out(alu_out[i])
             );
 
-            // LSU
             lsu lsu_instance (
                 .clk(clk),
                 .reset(reset),
@@ -167,7 +157,6 @@ module core #(
                 .lsu_out(lsu_out[i])
             );
 
-            // Register File
             registers #(
                 .THREADS_PER_BLOCK(THREADS_PER_BLOCK),
                 .THREAD_ID(i),
@@ -190,7 +179,6 @@ module core #(
                 .rt(rt[i])
             );
 
-            // Program Counter
             pc #(
                 .DATA_MEM_DATA_BITS(DATA_MEM_DATA_BITS),
                 .PROGRAM_MEM_ADDR_BITS(PROGRAM_MEM_ADDR_BITS)

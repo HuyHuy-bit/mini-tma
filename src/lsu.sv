@@ -1,23 +1,17 @@
 `default_nettype none
 `timescale 1ns/1ns
 
-// LOAD-STORE UNIT
-// > Handles asynchronous memory load and store operations and waits for response
-// > Each thread in each core has it's own LSU
-// > LDR, STR instructions are executed here
+// Hold each lane's memory request until the controller acknowledges it.
 module lsu (
     input wire clk,
     input wire reset,
-    input wire enable, // If current block has less threads then block size, some LSUs will be inactive
+    input wire enable,
 
-    // State
     input reg [2:0] core_state,
 
-    // Memory Control Sgiansl
     input reg decoded_mem_read_enable,
     input reg decoded_mem_write_enable,
 
-    // Registers
     input reg [7:0] rs,
     input reg [7:0] rt,
 
@@ -31,7 +25,6 @@ module lsu (
     output reg [7:0] mem_write_data,
     input reg mem_write_ready,
 
-    // LSU Outputs
     output reg [1:0] lsu_state,
     output reg [7:0] lsu_out
 );
@@ -47,12 +40,10 @@ module lsu (
             mem_write_address <= 0;
             mem_write_data <= 0;
         end else if (enable) begin
-            // If memory read enable is triggered (LDR instruction)
             if (decoded_mem_read_enable) begin 
                 case (lsu_state)
                     IDLE: begin
-                        // Only read when core_state = REQUEST
-                        if (core_state == 3'b011) begin 
+                        if (core_state == 3'b011) begin // REQUEST
                             lsu_state <= REQUESTING;
                         end
                     end
@@ -69,20 +60,17 @@ module lsu (
                         end
                     end
                     DONE: begin 
-                        // Reset when core_state = UPDATE
-                        if (core_state == 3'b110) begin 
+                        if (core_state == 3'b110) begin // UPDATE
                             lsu_state <= IDLE;
                         end
                     end
                 endcase
             end
 
-            // If memory write enable is triggered (STR instruction)
             if (decoded_mem_write_enable) begin 
                 case (lsu_state)
                     IDLE: begin
-                        // Only read when core_state = REQUEST
-                        if (core_state == 3'b011) begin 
+                        if (core_state == 3'b011) begin // REQUEST
                             lsu_state <= REQUESTING;
                         end
                     end
@@ -99,8 +87,7 @@ module lsu (
                         end
                     end
                     DONE: begin 
-                        // Reset when core_state = UPDATE
-                        if (core_state == 3'b110) begin 
+                        if (core_state == 3'b110) begin // UPDATE
                             lsu_state <= IDLE;
                         end
                     end

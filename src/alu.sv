@@ -1,15 +1,11 @@
 `default_nettype none
 `timescale 1ns/1ns
 
-// ARITHMETIC-LOGIC UNIT
-// > Executes computations on register values
-// > In this minimal implementation, the ALU supports the 4 basic arithmetic operations
-// > Each thread in each core has it's own ALU
-// > ADD, SUB, MUL, DIV instructions are all executed here
+// Each enabled lane computes one arithmetic result or three comparison flags.
 module alu (
     input wire clk,
     input wire reset,
-    input wire enable, // If current block has less threads then block size, some ALUs will be inactive
+    input wire enable,
 
     input reg [2:0] core_state,
 
@@ -32,13 +28,10 @@ module alu (
         if (reset) begin 
             alu_out_reg <= 8'b0;
         end else if (enable) begin
-            // Calculate alu_out when core_state = EXECUTE
-            if (core_state == 3'b101) begin 
+            if (core_state == 3'b101) begin // EXECUTE
                 if (decoded_alu_output_mux == 1) begin 
-                    // Set values to compare with NZP register in alu_out[2:0]
                     alu_out_reg <= {5'b0, (rs - rt > 0), (rs - rt == 0), (rs - rt < 0)};
                 end else begin 
-                    // Execute the specified arithmetic instruction
                     case (decoded_alu_arithmetic_mux)
                         ADD: begin 
                             alu_out_reg <= rs + rt;
