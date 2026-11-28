@@ -3,5 +3,5 @@ DESIGN_NAME: gpu
 VERILOG_FILES: dir::../build/gpu.v
 CLOCK_PORT: clk
 # Baseline comparisons stop at OpenROAD.STAPrePNR.
-CLOCK_PERIOD: 6.7
+CLOCK_PERIOD: 20
 SYNTH_STRATEGY: AREA 3

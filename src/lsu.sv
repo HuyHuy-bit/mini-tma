@@ -2,7 +2,10 @@
 `timescale 1ns/1ns
 
 // Hold each lane's memory request until the controller acknowledges it.
-module lsu (
+module lsu #(
+    parameter ADDR_BITS = 16,
+    parameter DATA_BITS = 16
+) (
     input wire clk,
     input wire reset,
     input wire enable,
@@ -12,21 +15,21 @@ module lsu (
     input reg decoded_mem_read_enable,
     input reg decoded_mem_write_enable,
 
-    input reg [7:0] rs,
-    input reg [7:0] rt,
+    input reg [DATA_BITS-1:0] rs,
+    input reg [DATA_BITS-1:0] rt,
 
     // Data Memory
     output reg mem_read_valid,
-    output reg [7:0] mem_read_address,
+    output reg [ADDR_BITS-1:0] mem_read_address,
     input reg mem_read_ready,
-    input reg [7:0] mem_read_data,
+    input reg [DATA_BITS-1:0] mem_read_data,
     output reg mem_write_valid,
-    output reg [7:0] mem_write_address,
-    output reg [7:0] mem_write_data,
+    output reg [ADDR_BITS-1:0] mem_write_address,
+    output reg [DATA_BITS-1:0] mem_write_data,
     input reg mem_write_ready,
 
     output reg [1:0] lsu_state,
-    output reg [7:0] lsu_out
+    output reg [DATA_BITS-1:0] lsu_out
 );
     localparam IDLE = 2'b00, REQUESTING = 2'b01, WAITING = 2'b10, DONE = 2'b11;
 

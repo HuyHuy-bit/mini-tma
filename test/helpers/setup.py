@@ -1,8 +1,11 @@
+import os
 from typing import List
+
 import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import ReadOnly, RisingEdge
 
+from . import golden
 from .format import format_cycle
 from .logger import logger
 from .memory import Memory
@@ -36,7 +39,24 @@ async def setup(
 
 async def run_kernel(dut, program, data, threads, rows, thread_id=None):
     program_memory = Memory(dut, addr_bits=8, data_bits=16, channels=1, name="program")
-    data_memory = Memory(dut, addr_bits=8, data_bits=8, channels=4, name="data")
+    bandwidth = os.environ.get("MEM_BW")
+    data_memory = Memory(
+        dut,
+        addr_bits=int(dut.DATA_MEM_ADDR_BITS.value),
+        data_bits=int(dut.DATA_MEM_DATA_BITS.value),
+        channels=int(dut.DATA_MEM_NUM_CHANNELS.value),
+        name="data",
+        latency=int(os.environ.get("MEM_LATENCY") or 0),
+        bandwidth=float(bandwidth) if bandwidth else None,
+    )
+    expected = golden.run(
+        program,
+        data,
+        threads,
+        threads_per_block=int(dut.THREADS_PER_BLOCK.value),
+        data_bits=data_memory.data_bits,
+        addr_bits=data_memory.addr_bits,
+    )
     await setup(dut, program_memory, program, data_memory, data, threads)
     data_memory.display(rows)
 
@@ -50,5 +70,15 @@ async def run_kernel(dut, program, data, threads, rows, thread_id=None):
         cycles += 1
 
     logger.info(f"Completed in {cycles} cycles")
+    timing = data_memory.timing
+    logger.info(
+        f"MEMORY name=data latency={timing.latency} "
+        f"bandwidth={'inf' if timing.bandwidth is None else timing.bandwidth} "
+        f"channels={data_memory.channels} requests={timing.requests}"
+    )
     data_memory.display(rows)
+    assert len(data_memory.memory) == len(expected)
+    for address, reference in enumerate(expected):
+        actual = data_memory.memory[address]
+        assert actual == reference, f"data[{address}]: RTL {actual}, reference {reference}"
     return data_memory.memory

@@ -4,29 +4,30 @@
 // Assign a block to each available core and count completed blocks.
 module dispatch #(
     parameter NUM_CORES = 2,
-    parameter THREADS_PER_BLOCK = 4
+    parameter THREADS_PER_BLOCK = 4,
+    parameter DATA_BITS = 16
 ) (
     input wire clk,
     input wire reset,
     input wire start,
 
     // Kernel Metadata
-    input wire [7:0] thread_count,
+    input wire [DATA_BITS-1:0] thread_count,
 
     // Core States
     input reg [NUM_CORES-1:0] core_done,
     output reg [NUM_CORES-1:0] core_start,
     output reg [NUM_CORES-1:0] core_reset,
-    output reg [7:0] core_block_id [NUM_CORES-1:0],
+    output reg [DATA_BITS-1:0] core_block_id [NUM_CORES-1:0],
     output reg [$clog2(THREADS_PER_BLOCK):0] core_thread_count [NUM_CORES-1:0],
 
     output reg done
 );
-    wire [7:0] total_blocks;
+    wire [DATA_BITS-1:0] total_blocks;
     assign total_blocks = (thread_count + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;
 
-    reg [7:0] blocks_dispatched;
-    reg [7:0] blocks_done;
+    reg [DATA_BITS-1:0] blocks_dispatched;
+    reg [DATA_BITS-1:0] blocks_done;
     reg start_execution;
 
     always @(posedge clk) begin

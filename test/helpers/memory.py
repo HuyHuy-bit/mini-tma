@@ -1,4 +1,5 @@
 from typing import List
+from .dram import DramTiming
 from .logger import logger
 
 
@@ -12,13 +13,14 @@ def pack(values, width):
 
 
 class Memory:
-    def __init__(self, dut, addr_bits, data_bits, channels, name):
+    def __init__(self, dut, addr_bits, data_bits, channels, name, latency=0, bandwidth=None):
         self.dut = dut
         self.addr_bits = addr_bits
         self.data_bits = data_bits
         self.memory = [0] * (2**addr_bits)
         self.channels = channels
         self.name = name
+        self.timing = DramTiming(channels, latency, bandwidth)
 
         self.mem_read_valid = getattr(dut, f"{name}_mem_read_valid")
         self.mem_read_address = getattr(dut, f"{name}_mem_read_address")
@@ -34,22 +36,30 @@ class Memory:
     def run(self):
         read_valid = unpack(self.mem_read_valid, 1)[: self.channels]
         read_address = unpack(self.mem_read_address, self.addr_bits)
+        write_valid = (
+            [0] * self.channels
+            if self.name == "program"
+            else unpack(self.mem_write_valid, 1)[: self.channels]
+        )
+        ready = self.timing.step([r or w for r, w in zip(read_valid, write_valid)])
+
+        read_ready = [int(r and v) for r, v in zip(ready, read_valid)]
         read_data = [
-            self.memory[address] if valid else 0 for valid, address in zip(read_valid, read_address)
+            self.memory[address] if r else 0 for r, address in zip(read_ready, read_address)
         ]
         self.mem_read_data.value = pack(read_data, self.data_bits)
-        self.mem_read_ready.value = pack(read_valid, 1)
+        self.mem_read_ready.value = pack(read_ready, 1)
 
         if self.name == "program":
             return
 
-        write_valid = unpack(self.mem_write_valid, 1)[: self.channels]
+        write_ready = [int(r and v) for r, v in zip(ready, write_valid)]
         write_address = unpack(self.mem_write_address, self.addr_bits)
         write_data = unpack(self.mem_write_data, self.data_bits)
-        for valid, address, data in zip(write_valid, write_address, write_data):
-            if valid:
+        for r, address, data in zip(write_ready, write_address, write_data):
+            if r:
                 self.memory[address] = data
-        self.mem_write_ready.value = pack(write_valid, 1)
+        self.mem_write_ready.value = pack(write_ready, 1)
 
     def write(self, address, data):
         if address < len(self.memory):

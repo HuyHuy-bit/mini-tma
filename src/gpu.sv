@@ -3,8 +3,8 @@
 
 // Load program memory, data memory and the thread count before asserting start.
 module gpu #(
-    parameter DATA_MEM_ADDR_BITS = 8,
-    parameter DATA_MEM_DATA_BITS = 8,
+    parameter DATA_MEM_ADDR_BITS = 16,
+    parameter DATA_MEM_DATA_BITS = 16,
     parameter DATA_MEM_NUM_CHANNELS = 4,
     parameter PROGRAM_MEM_ADDR_BITS = 8,
     parameter PROGRAM_MEM_DATA_BITS = 16,
@@ -21,7 +21,7 @@ module gpu #(
 
     // Device Control Register
     input wire device_control_write_enable,
-    input wire [7:0] device_control_data,
+    input wire [DATA_MEM_DATA_BITS-1:0] device_control_data,
 
     // Program Memory
     output wire [PROGRAM_MEM_NUM_CHANNELS-1:0] program_mem_read_valid,
@@ -39,13 +39,13 @@ module gpu #(
     output wire [DATA_MEM_DATA_BITS-1:0] data_mem_write_data [DATA_MEM_NUM_CHANNELS-1:0],
     input wire [DATA_MEM_NUM_CHANNELS-1:0] data_mem_write_ready
 );
-    wire [7:0] thread_count;
+    wire [DATA_MEM_DATA_BITS-1:0] thread_count;
 
     // Compute Core State
     reg [NUM_CORES-1:0] core_start;
     reg [NUM_CORES-1:0] core_reset;
     reg [NUM_CORES-1:0] core_done;
-    reg [7:0] core_block_id [NUM_CORES-1:0];
+    reg [DATA_MEM_DATA_BITS-1:0] core_block_id [NUM_CORES-1:0];
     reg [$clog2(THREADS_PER_BLOCK):0] core_thread_count [NUM_CORES-1:0];
 
     // LSU <> Data Memory Controller Channels
@@ -66,7 +66,9 @@ module gpu #(
     reg [NUM_FETCHERS-1:0] fetcher_read_ready;
     reg [PROGRAM_MEM_DATA_BITS-1:0] fetcher_read_data [NUM_FETCHERS-1:0];
     
-    dcr dcr_instance (
+    dcr #(
+        .DATA_BITS(DATA_MEM_DATA_BITS)
+    ) dcr_instance (
         .clk(clk),
         .reset(reset),
 
@@ -121,12 +123,13 @@ module gpu #(
         .mem_read_valid(program_mem_read_valid),
         .mem_read_address(program_mem_read_address),
         .mem_read_ready(program_mem_read_ready),
-        .mem_read_data(program_mem_read_data),
+        .mem_read_data(program_mem_read_data)
     );
 
     dispatch #(
         .NUM_CORES(NUM_CORES),
-        .THREADS_PER_BLOCK(THREADS_PER_BLOCK)
+        .THREADS_PER_BLOCK(THREADS_PER_BLOCK),
+        .DATA_BITS(DATA_MEM_DATA_BITS)
     ) dispatch_instance (
         .clk(clk),
         .reset(reset),
@@ -175,7 +178,7 @@ module gpu #(
                 .DATA_MEM_DATA_BITS(DATA_MEM_DATA_BITS),
                 .PROGRAM_MEM_ADDR_BITS(PROGRAM_MEM_ADDR_BITS),
                 .PROGRAM_MEM_DATA_BITS(PROGRAM_MEM_DATA_BITS),
-                .THREADS_PER_BLOCK(THREADS_PER_BLOCK),
+                .THREADS_PER_BLOCK(THREADS_PER_BLOCK)
             ) core_instance (
                 .clk(clk),
                 .reset(core_reset[i]),

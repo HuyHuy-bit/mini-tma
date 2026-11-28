@@ -3,7 +3,7 @@
 
 // All lanes in a block advance through the same instruction together.
 module scheduler #(
-    parameter THREADS_PER_BLOCK = 4,
+    parameter THREADS_PER_BLOCK = 4
 ) (
     input wire clk,
     input wire reset,
@@ -16,6 +16,7 @@ module scheduler #(
     // Memory Access State
     input reg [2:0] fetcher_state,
     input reg [1:0] lsu_state [THREADS_PER_BLOCK-1:0],
+    input reg [THREADS_PER_BLOCK-1:0] alu_busy,
 
     // Current & Next PC
     output reg [7:0] current_pc,
@@ -57,15 +58,16 @@ module scheduler #(
                     core_state <= WAIT;
                 end
                 WAIT: begin
-                    reg any_lsu_waiting = 1'b0;
+                    reg any_lane_busy;
+                    any_lane_busy = 1'b0;
                     for (int i = 0; i < THREADS_PER_BLOCK; i++) begin
-                        if (lsu_state[i] == 2'b01 || lsu_state[i] == 2'b10) begin
-                            any_lsu_waiting = 1'b1;
+                        if (lsu_state[i] == 2'b01 || lsu_state[i] == 2'b10 || alu_busy[i]) begin
+                            any_lane_busy = 1'b1;
                             break;
                         end
                     end
 
-                    if (!any_lsu_waiting) begin
+                    if (!any_lane_busy) begin
                         core_state <= EXECUTE;
                     end
                 end

@@ -9,7 +9,9 @@ Load program and data memory, write the total thread count through the device co
 | External memory | Default capacity | Channels | Consumers |
 | --- | --- | --- | --- |
 | Program | 256 × 16-bit instructions | 1 read | One fetcher per core |
-| Data | 256 × 8-bit values | 4 read/write | One load-store unit (LSU) per lane |
+| Data | 65,536 × 16-bit values | 4 read/write | One load-store unit (LSU) per lane |
+
+`DATA_MEM_DATA_BITS` sets the width of data words, registers, block IDs, and the launch thread count. `DATA_MEM_ADDR_BITS` sets the data address width. Both default to 16. Instructions are 16 bits wide, with an 8-bit PC and 8-bit immediates. [Top-level parameters](../src/gpu.sv)
 
 The controllers connect directly to external memory. Each channel takes a pending request, waits for the memory response, then holds the response until its consumer drops valid. The original overview below shows four illustrative cores and a proposed cache. The current RTL instantiates two cores by default and has no cache or shared memory. [Memory controller](../src/controller.sv)
 
@@ -24,11 +26,11 @@ The controllers connect directly to external memory. Each channel takes a pendin
 | FETCH | Read the instruction at the shared PC through the program memory controller. |
 | DECODE | Latch register addresses, immediate, branch mask, and control signals. |
 | REQUEST | Read register operands. For a load or store, start each enabled lane’s LSU. |
-| WAIT | Spend one cycle here for every instruction. Stay until all outstanding lane requests finish. |
+| WAIT | Spend one cycle here for every instruction. Stay until all outstanding lane requests and divides finish. |
 | EXECUTE | Compute the arithmetic result or comparison flags and each lane’s candidate next PC. |
 | UPDATE | Write registers or flags. Advance the shared PC, or mark the block done on `RET`. |
 
-The scheduler takes the next PC from lane `THREADS_PER_BLOCK - 1`. Branches must converge. If the last physical lane is disabled in a partial block, its PC unit does not advance, which can also prevent forward progress. Both example kernels use full blocks. [Scheduler](../src/scheduler.sv) · [Per-lane enables](../src/core.sv) · [PC](../src/pc.sv)
+The scheduler takes the next PC from lane `THREADS_PER_BLOCK - 1`. Branches must converge. If the last physical lane is disabled in a partial block, its PC unit does not advance, which can also prevent forward progress. All four kernel tests use full blocks. [Scheduler](../src/scheduler.sv) · [Per-lane enables](../src/core.sv) · [PC](../src/pc.sv)
 
 ![Per-thread execution path](images/thread.png)
 
@@ -36,20 +38,22 @@ The scheduler takes the next PC from lane `THREADS_PER_BLOCK - 1`. Branches must
 
 ![Instruction encodings](images/isa.png)
 
-Each lane has thirteen writable 8-bit registers (`R0`–`R12`). The remaining registers supply `%blockIdx` (R13), `%blockDim` (R14), and `%threadIdx` (R15). A kernel can compute a global thread index as `%blockIdx * %blockDim + %threadIdx`. [Register file](../src/registers.sv)
+Each lane has thirteen writable 16-bit registers (`R0`–`R12`). The remaining registers supply `%blockIdx` (R13), `%blockDim` (R14), and `%threadIdx` (R15). A kernel can compute a global thread index as `%blockIdx * %blockDim + %threadIdx`. [Register file](../src/registers.sv)
 
 | Instruction | Operation |
 | --- | --- |
 | `NOP` | Advance to the next instruction. |
-| `ADD`, `SUB`, `MUL`, `DIV` | Operate on two registers and write the 8-bit result to the destination. |
-| `LDR Rd, Rs` | Load a byte from the address in Rs. |
-| `STR Rs, Rt` | Store the byte in Rt at the address in Rs. |
-| `CONST Rd, #imm` | Write an 8-bit immediate. |
+| `ADD`, `SUB`, `MUL`, `DIV` | Operate on two registers and write the low 16 bits of the result to the destination. |
+| `LDR Rd, Rs` | Load a value from the address in Rs. |
+| `STR Rs, Rt` | Store the value in Rt at the address in Rs. |
+| `CONST Rd, #imm` | Write a zero-extended 8-bit immediate. Build larger constants with `MUL` and `ADD`. |
 | `CMP Rs, Rt` | Set the three per-lane condition bits used by a later branch. |
 | `BRnzp #target` | Jump to an absolute instruction address when any selected condition bit is set. |
 | `RET` | Complete the current block. |
 
 **Comparison limitation.** The ALU compares an unsigned difference against zero. Equal operands produce NZP `010`. Unequal operands produce `100` in either order. For example, comparing registers containing 1 and 2 or 3 and 2 sets N in both cases. The example matrix loop increments its counter until equality, so it can pass without distinguishing less-than from greater-than. [ALU](../src/alu.sv) · [Branch mask](../src/pc.sv)
+
+**Division.** The unsigned restoring divider loads its operands on the first WAIT edge and computes one quotient bit per cycle. A 16-bit divide adds 17 cycles beyond the mandatory WAIT cycle. Division by zero returns 0xFFFF at this width. In the earlier single-cycle design, typical-corner pre-route STA reported a 15.8 ns data arrival on the worst setup path. [ALU](../src/alu.sv)
 
 ## Extensions discussed in the upstream design
 

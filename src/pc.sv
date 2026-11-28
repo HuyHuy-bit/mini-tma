@@ -13,7 +13,7 @@ module pc #(
     input reg [2:0] core_state,
 
     input reg [2:0] decoded_nzp,
-    input reg [DATA_MEM_DATA_BITS-1:0] decoded_immediate,
+    input reg [7:0] decoded_immediate,
     input reg decoded_nzp_write_enable,
     input reg decoded_pc_mux, 
 

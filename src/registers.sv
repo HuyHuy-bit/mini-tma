@@ -4,13 +4,13 @@
 module registers #(
     parameter THREADS_PER_BLOCK = 4,
     parameter THREAD_ID = 0,
-    parameter DATA_BITS = 8
+    parameter DATA_BITS = 16
 ) (
     input wire clk,
     input wire reset,
     input wire enable,
 
-    input reg [7:0] block_id,
+    input reg [DATA_BITS-1:0] block_id,
 
     input reg [2:0] core_state,
 
@@ -22,19 +22,19 @@ module registers #(
     // Control Signals
     input reg decoded_reg_write_enable,
     input reg [1:0] decoded_reg_input_mux,
-    input reg [DATA_BITS-1:0] decoded_immediate,
+    input reg [7:0] decoded_immediate,
 
     input reg [DATA_BITS-1:0] alu_out,
     input reg [DATA_BITS-1:0] lsu_out,
 
-    output reg [7:0] rs,
-    output reg [7:0] rt
+    output reg [DATA_BITS-1:0] rs,
+    output reg [DATA_BITS-1:0] rt
 );
     localparam ARITHMETIC = 2'b00,
         MEMORY = 2'b01,
         CONSTANT = 2'b10;
 
-    reg [7:0] registers[15:0];
+    reg [DATA_BITS-1:0] registers[15:0];
 
     always @(posedge clk) begin
         if (reset) begin

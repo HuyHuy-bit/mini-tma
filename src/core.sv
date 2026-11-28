@@ -3,8 +3,8 @@
 
 // One scheduler, fetcher and decoder drive the execution lanes of a block.
 module core #(
-    parameter DATA_MEM_ADDR_BITS = 8,
-    parameter DATA_MEM_DATA_BITS = 8,
+    parameter DATA_MEM_ADDR_BITS = 16,
+    parameter DATA_MEM_DATA_BITS = 16,
     parameter PROGRAM_MEM_ADDR_BITS = 8,
     parameter PROGRAM_MEM_DATA_BITS = 16,
     parameter THREADS_PER_BLOCK = 4
@@ -17,7 +17,7 @@ module core #(
     output wire done,
 
     // Block Metadata
-    input wire [7:0] block_id,
+    input wire [DATA_MEM_DATA_BITS-1:0] block_id,
     input wire [$clog2(THREADS_PER_BLOCK):0] thread_count,
 
     // Program Memory
@@ -43,11 +43,12 @@ module core #(
 
     reg [7:0] current_pc;
     wire [7:0] next_pc[THREADS_PER_BLOCK-1:0];
-    reg [7:0] rs[THREADS_PER_BLOCK-1:0];
-    reg [7:0] rt[THREADS_PER_BLOCK-1:0];
+    reg [DATA_MEM_DATA_BITS-1:0] rs[THREADS_PER_BLOCK-1:0];
+    reg [DATA_MEM_DATA_BITS-1:0] rt[THREADS_PER_BLOCK-1:0];
     reg [1:0] lsu_state[THREADS_PER_BLOCK-1:0];
-    reg [7:0] lsu_out[THREADS_PER_BLOCK-1:0];
-    wire [7:0] alu_out[THREADS_PER_BLOCK-1:0];
+    wire [THREADS_PER_BLOCK-1:0] alu_busy;
+    reg [DATA_MEM_DATA_BITS-1:0] lsu_out[THREADS_PER_BLOCK-1:0];
+    wire [DATA_MEM_DATA_BITS-1:0] alu_out[THREADS_PER_BLOCK-1:0];
     
     // Decoded Instruction Signals
     reg [3:0] decoded_rd_address;
@@ -105,7 +106,7 @@ module core #(
     );
 
     scheduler #(
-        .THREADS_PER_BLOCK(THREADS_PER_BLOCK),
+        .THREADS_PER_BLOCK(THREADS_PER_BLOCK)
     ) scheduler_instance (
         .clk(clk),
         .reset(reset),
@@ -116,6 +117,7 @@ module core #(
         .decoded_mem_write_enable(decoded_mem_write_enable),
         .decoded_ret(decoded_ret),
         .lsu_state(lsu_state),
+        .alu_busy(alu_busy),
         .current_pc(current_pc),
         .next_pc(next_pc),
         .done(done)
@@ -124,7 +126,9 @@ module core #(
     genvar i;
     generate
         for (i = 0; i < THREADS_PER_BLOCK; i = i + 1) begin : threads
-            alu alu_instance (
+            alu #(
+                .DATA_BITS(DATA_MEM_DATA_BITS)
+            ) alu_instance (
                 .clk(clk),
                 .reset(reset),
                 .enable(i < thread_count),
@@ -133,10 +137,14 @@ module core #(
                 .decoded_alu_output_mux(decoded_alu_output_mux),
                 .rs(rs[i]),
                 .rt(rt[i]),
-                .alu_out(alu_out[i])
+                .alu_out(alu_out[i]),
+                .busy(alu_busy[i])
             );
 
-            lsu lsu_instance (
+            lsu #(
+                .ADDR_BITS(DATA_MEM_ADDR_BITS),
+                .DATA_BITS(DATA_MEM_DATA_BITS)
+            ) lsu_instance (
                 .clk(clk),
                 .reset(reset),
                 .enable(i < thread_count),
@@ -160,7 +168,7 @@ module core #(
             registers #(
                 .THREADS_PER_BLOCK(THREADS_PER_BLOCK),
                 .THREAD_ID(i),
-                .DATA_BITS(DATA_MEM_DATA_BITS),
+                .DATA_BITS(DATA_MEM_DATA_BITS)
             ) register_instance (
                 .clk(clk),
                 .reset(reset),

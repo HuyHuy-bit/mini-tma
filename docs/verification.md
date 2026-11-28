@@ -1,11 +1,33 @@
 # Kernel verification
 
-Run `make test` with the toolchain in the [README](../README.md). The individual targets are `make test_matadd` and `make test_matmul`. Each test loads hand-encoded instructions and input data, clocks the GPU until `done`, and checks the output bytes in the testbench memory. The memory model responds to valid requests on each simulated channel without adding a configurable delay. [Memory model](../test/helpers/memory.py)
+Run `make test` with the toolchain in the [README](../README.md), or run `make` with one of the targets below. Each test checks its output values and compares the entire final data memory with a timing-independent Python execution of the same program. The 16 × 16 case writes about 30 MB of trace data. [Test harness](../test/helpers/setup.py) · [Golden model](../test/helpers/golden.py)
 
-| Target | Threads | Output addresses | Expected bytes | Baseline cycles |
+The reference executes full blocks in order. Kernels must be independent across blocks. The model rejects divergent branches and conflicting stores by lanes in the same instruction. Run its self-check with `python3 test/helpers/test_golden.py`.
+
+| Target | Threads | Output addresses | Expected values | Baseline cycles |
 | --- | ---: | --- | --- | ---: |
 | `test_matadd` | 8 | 16–23 | 0, 2, 4, 6, 8, 10, 12, 14 | 178 |
-| `test_matmul` | 4 | 8–11 | 7, 10, 15, 22 | 491 |
+| `test_matmul` | 4 | 8–11 | 7, 10, 15, 22 | 508 |
+| `test_div` | 16 | 32–47 | 16 quotients, including a zero divisor | 338 |
+| `test_matmul16` | 256 | 512–767 | A × B, computed in the test | 87,592 |
+
+## Memory timing
+
+Data requests are eligible `MEM_LATENCY` cycles after arrival (default 0). Eligible requests share `MEM_BW` across all data channels, oldest first. The default allows one grant per channel per cycle. A fractional rate accumulates credit across cycles. For example, at 1.5 requests/cycle, a sustained backlog can receive three grants in two cycles. Idle cycles can accumulate at most one cycle’s worth of whole grants, rounded up. Program memory uses its own timing model with no added delay. Contention between fetchers can still affect fetch time.
+
+```sh
+MEM_LATENCY=8 make test_matmul
+MEM_LATENCY=8 MEM_BW=0.25 make test
+```
+
+| Setting | `test_matadd` cycles | `test_matmul` cycles |
+| --- | ---: | ---: |
+| default | 178 | 508 |
+| `MEM_LATENCY=8` | 209 | 548 |
+| `MEM_BW=0.5` | 199 | 538 |
+| `MEM_LATENCY=8 MEM_BW=0.25` | 245 | 608 |
+
+The timing model is [dram.py](../test/helpers/dram.py). Run `python3 test/helpers/test_dram.py` for its self-check.
 
 ## Reading a trace
 
@@ -13,8 +35,9 @@ Each target writes its own `test/logs/log_*.txt` and prints a summary. To summar
 
 - Each `STATE` record covers one participating core in one cycle and lists LSU states in lane order. Matmul limits detailed register dumps to global thread 1. Its summary still includes every enabled lane.
 - Instruction count is the number of core DECODE cycles. One instruction can operate on four lanes.
-- Memory stall counts consecutive WAIT cycles after the mandatory first WAIT cycle, divided by all logged core-cycles. For matmul, 76 WAIT cycles include 41 mandatory cycles, leaving 35 stall cycles out of 491 (7.1%).
-- LSU busy time counts lane-cycles in REQUESTING or WAITING, divided by all logged lane-cycles. The trace does not measure external bus utilization.
+- A WAIT cycle stalls the core if the next sample is also WAIT. The parser attributes that extra cycle to memory when any LSU was REQUESTING or WAITING, and to division otherwise. In the 2 × 2 matmul, 93 WAIT cycles comprise 41 mandatory cycles, 35 memory stalls (6.9% of 508 core-cycles), and 17 divide stalls (3.3%).
+- LSU busy time is the fraction of logged lane-cycles spent REQUESTING or WAITING. If only one of four lanes waits on memory, the core stalls for that cycle while the other three LSUs are idle.
+- Bus utilization is the number of data requests granted divided by `elapsed cycles × peak requests per cycle`. The peak is the smaller of the bandwidth cap and channel count, or the channel count alone when uncapped. Handshake cycles also count in elapsed time.
 
 ![Example execution trace](images/trace.png)
 
@@ -22,7 +45,7 @@ Each target writes its own `test/logs/log_*.txt` and prints a summary. To summar
 
 ### Matrix Addition
 
-Each of eight threads uses its block and lane indices to select one pair of input bytes and store their sum.
+Each of eight threads uses its block and lane indices to select one pair of input values and store their sum.
 
 Assembly listing from [the matrix-add test](../test/test_matadd.py)
 
@@ -54,7 +77,7 @@ RET                            ; end of kernel
 
 ### Matrix Multiplication
 
-Each of four threads computes one output byte as the dot product of a row of A and a column of B. All four lanes take the loop branch together.
+Each of four threads computes one output value as the dot product of a row of A and a column of B. All four lanes take the loop branch together.
 
 Assembly listing from [the matrix-multiply test](../test/test_matmul.py)
 
@@ -103,3 +126,7 @@ STR R9, R8                     ; store C[i] in global memory
 
 RET                            ; end of kernel
 ```
+
+The [16 × 16 test](../test/test_matmul16.py) runs the same loop with N = 16 on 256 threads (64 blocks). `CONST` holds only 8 bits, so the kernel computes baseB = N × N = 256 and baseC = 2 × N × N = 512 with `MUL` and `ADD`. Matrix A holds values 256–300, so every load from A exercises bits above bit 7.
+
+The [divide test](../test/test_div.py) loads one dividend and one divisor per thread and stores the quotient. Its 16 cases cover 65535 / 1, 65535 / 65535, a divisor larger than the dividend, powers of two, and a zero divisor, which returns 65535.
