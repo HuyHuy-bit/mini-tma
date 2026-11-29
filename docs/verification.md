@@ -13,6 +13,7 @@ Tests pass assembly source to `assemble(source)`, which returns 16-bit instructi
 | `test_div` | 16 | 32–47 | 16 quotients, including a zero divisor | 338 |
 | `test_matmul16` | 256 | 512–767 | A × B, computed in the test | 87,592 |
 | `test_shared` | 16 | 16–31 | Each block's inputs in reverse lane order | 340 |
+| `test_matmul16_tiled` | 64 | 512–767 | The same A × B as `test_matmul16` | 45,144 |
 
 ## Memory timing
 
@@ -138,3 +139,14 @@ The [16 × 16 test](../test/test_matmul16.py) runs the same loop with N = 16 on 
 The [divide test](../test/test_div.py) loads one dividend and one divisor per thread and stores the quotient. Its 16 cases cover 65535 / 1, 65535 / 65535, a divisor larger than the dividend, powers of two, and a zero divisor, which returns 65535.
 
 The [shared-memory test](../test/test_shared.py) stores each lane's input in shared words 60–63, then loads them back in reverse lane order. Global words 60–63 are unused, so a shared access that reached data memory would show in the final memory comparison. Its 32 data requests are the 16 `LDR` and 16 `STR`. Every `LDS` and `STS` spends 3 cycles in WAIT, both by default and at `MEM_LATENCY=8 MEM_BW=0.25`, while each global access spends at least 8.
+
+The [tiled 16 × 16 test](../test/test_matmul16_tiled.py) runs the same inputs as `test_matmul16`. Each 4-lane block computes one 4 × 4 tile of C. In each of four k-steps, every lane copies one row of a 4 × 4 A tile and one row of a 4 × 4 B tile into shared memory, then accumulates its row of the C tile from shared memory. It issues 2,304 data requests against 8,448 for the naive kernel.
+
+| Setting | `test_matmul16` cycles | `test_matmul16_tiled` cycles |
+| --- | ---: | ---: |
+| default | 87,592 | 45,144 |
+| `MEM_LATENCY=8` | 95,057 | 47,953 |
+| `MEM_BW=0.5` | 94,984 | 47,160 |
+| `MEM_LATENCY=8 MEM_BW=0.25` | 107,729 | 51,409 |
+
+The tiled kernel also executes 7,408 instructions against 14,272, because each thread computes four outputs in unrolled loops. That accounts for most of the default-timing difference. Shared memory shows in the smaller slowdown under slower memory: 6,265 extra cycles against 20,137 at `MEM_LATENCY=8 MEM_BW=0.25`.
