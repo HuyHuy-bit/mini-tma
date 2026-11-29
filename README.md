@@ -2,7 +2,7 @@
 
 This repository uses a small SIMD GPU to study which data-loading jobs are worth dedicated hardware. It will compare software-managed loads with a mini-TMA, an asynchronous tile-copy engine modeled on NVIDIA's Tensor Memory Accelerator, in cycles and synthesized area. The GPU design and original diagrams come from [Adam Majmudar’s tiny-gpu](https://github.com/adam-maj/tiny-gpu).
 
-**Status:** the baseline runs matrix addition and 2 × 2 and 16 × 16 matrix multiplication on two four-lane cores with 16-bit data and addresses. It checks each run against a Python reference model and summarizes a per-cycle trace. Shared memory and mini-TMA are not built yet.
+**Status:** the baseline runs matrix addition and 2 × 2 and 16 × 16 matrix multiplication on two four-lane cores with 16-bit data and addresses. Each core also has a 64-word shared memory. Every run is checked against a Python reference model, and its per-cycle trace is summarized. The mini-TMA is not built yet.
 
 <img src="docs/images/gpu.png" alt="Upstream tiny-gpu overview: device control register, dispatcher, four compute cores, a cache, and program and data memory controllers" width="420">
 
@@ -19,7 +19,7 @@ python -m pip install cocotb==1.9.2
 make test
 ```
 
-Use `make test_matadd`, `make test_matmul`, `make test_div`, or `make test_matmul16` to run one kernel. Each target checks its output values and final data memory and prints cycle counts from that run’s trace.
+Use `make test_matadd`, `make test_matmul`, `make test_div`, `make test_matmul16`, or `make test_shared` to run one kernel. Each target checks its output values and final data memory and prints cycle counts from that run’s trace.
 
 - [Architecture and ISA](docs/architecture.md) covers the memory interfaces, instruction stages, register map, and branch limitations.
 - [Kernel verification](docs/verification.md) includes the assembly listings, expected results, memory latency and bandwidth settings, and how to interpret a trace.
@@ -30,11 +30,12 @@ The GPU logic is synthesized for sky130A (`sky130_fd_sc_hd`, open_pdks `8afc8346
 
 | Design | Cell area | Typical corner (tt, 25 °C, 1.80 V) | Slow corner (ss, 100 °C, 1.60 V) |
 | --- | ---: | ---: | ---: |
-| 16-bit, iterative divider (current RTL) | 346,693 µm² | 226 MHz | 110 MHz |
+| 16-bit, iterative divider, 64-word shared memory per core (current RTL) | 597,014 µm² | 228 MHz | 111 MHz |
+| 16-bit, iterative divider, no shared memory | 346,693 µm² | 226 MHz | 110 MHz |
 | 16-bit, single-cycle divider | 412,514 µm² | 62 MHz | 32 MHz |
 | 8-bit upstream RTL | 168,417 µm² | 168 MHz | 86 MHz |
 
-Frequency is 1000 / (clock period − worst flip-flop-to-flip-flop setup slack), in ns. These are pre-route estimates with an ideal clock and no wire parasitics, so routed results will be slower. The 8-bit row was measured at 6.7 ns; the clock period does not change the `AREA 3` netlist. The single-cycle divider set the slowest path, so the current RTL divides over 17 cycles instead.
+Frequency is 1000 / (clock period − worst flip-flop-to-flip-flop setup slack), in ns. These are pre-route estimates with an ideal clock and no wire parasitics, and require routed timing checks. The 8-bit row was measured at 6.7 ns; the clock period does not change the `AREA 3` netlist. The current 16-bit divider adds 17 WAIT cycles per division. Shared memory adds 250,321 µm² (+72%) for its 2,048 storage flip-flops and their per-lane read and write ports. The slowest flip-flop-to-flip-flop path still starts at the ALU operand register in both designs.
 
 ```sh
 make compile

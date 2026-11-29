@@ -10,7 +10,8 @@ module gpu #(
     parameter PROGRAM_MEM_DATA_BITS = 16,
     parameter PROGRAM_MEM_NUM_CHANNELS = 1,
     parameter NUM_CORES = 2,
-    parameter THREADS_PER_BLOCK = 4
+    parameter THREADS_PER_BLOCK = 4,
+    parameter SHARED_MEM_ADDR_BITS = 6
 ) (
     input wire clk,
     input wire reset,
@@ -178,6 +179,7 @@ module gpu #(
                 .DATA_MEM_DATA_BITS(DATA_MEM_DATA_BITS),
                 .PROGRAM_MEM_ADDR_BITS(PROGRAM_MEM_ADDR_BITS),
                 .PROGRAM_MEM_DATA_BITS(PROGRAM_MEM_DATA_BITS),
+                .SHARED_MEM_ADDR_BITS(SHARED_MEM_ADDR_BITS),
                 .THREADS_PER_BLOCK(THREADS_PER_BLOCK)
             ) core_instance (
                 .clk(clk),

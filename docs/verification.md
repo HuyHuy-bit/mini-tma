@@ -2,7 +2,9 @@
 
 Run `make test` with the toolchain in the [README](../README.md), or run `make` with one of the targets below. Each test checks its output values and compares the entire final data memory with a timing-independent Python execution of the same program. The 16 × 16 case writes about 30 MB of trace data. [Test harness](../test/helpers/setup.py) · [Golden model](../test/helpers/golden.py)
 
-The reference executes full blocks in order. Kernels must be independent across blocks. The model rejects divergent branches and conflicting stores by lanes in the same instruction. Run its self-check with `python3 test/helpers/test_golden.py`.
+The reference executes full blocks in order. Kernels must be independent across blocks. The model rejects divergent branches, conflicting stores by lanes in the same instruction, and shared loads from words the block has not stored. Run its self-check with `python3 test/helpers/test_golden.py`.
+
+Tests pass assembly source to `assemble(source)`, which returns 16-bit instruction words. Labels name the next instruction address, semicolons start comments, and immediates use a `#` prefix. Branch suffixes select n, z, and p in that order. Plain `BR` selects all three flags. The assembler also accepts the proposed `TMA.CFG`, `TMA.LD`, and `TMA.WAIT` encodings for future RTL work. Run its self-check with `python3 kernels/test_asm.py`. [Assembler](../kernels/asm.py)
 
 | Target | Threads | Output addresses | Expected values | Baseline cycles |
 | --- | ---: | --- | --- | ---: |
@@ -10,6 +12,7 @@ The reference executes full blocks in order. Kernels must be independent across 
 | `test_matmul` | 4 | 8–11 | 7, 10, 15, 22 | 508 |
 | `test_div` | 16 | 32–47 | 16 quotients, including a zero divisor | 338 |
 | `test_matmul16` | 256 | 512–767 | A × B, computed in the test | 87,592 |
+| `test_shared` | 16 | 16–31 | Each block's inputs in reverse lane order | 340 |
 
 ## Memory timing
 
@@ -33,15 +36,18 @@ The timing model is [dram.py](../test/helpers/dram.py). Run `python3 test/helper
 
 Each target writes its own `test/logs/log_*.txt` and prints a summary. To summarize a saved run, pass its path to `python3 analysis/parse_log.py`. Running the parser without arguments selects the latest trace. Run `python3 analysis/test_parse_log.py` for the parser self-check.
 
-- Each `STATE` record covers one participating core in one cycle and lists LSU states in lane order. Matmul limits detailed register dumps to global thread 1. Its summary still includes every enabled lane.
+- Each `STATE` record covers one participating core in one cycle, lists LSU states in lane order, and ends with `shared=1` while the core runs `LDS` or `STS`. Matmul limits detailed register dumps to global thread 1. Its summary still includes every enabled lane.
+- Legacy traces without `shared=` are treated as global-memory traces. The parser retains `mem_stall_fraction` as the sum of global and shared memory stall fractions.
 - Instruction count is the number of core DECODE cycles. One instruction can operate on four lanes.
-- A WAIT cycle stalls the core if the next sample is also WAIT. The parser attributes that extra cycle to memory when any LSU was REQUESTING or WAITING, and to division otherwise. In the 2 × 2 matmul, 93 WAIT cycles comprise 41 mandatory cycles, 35 memory stalls (6.9% of 508 core-cycles), and 17 divide stalls (3.3%).
+- A WAIT cycle stalls the core if the next sample is also WAIT. The parser attributes that extra cycle to memory when any LSU was REQUESTING or WAITING, and to division otherwise. A memory stall counts as shared when the record says `shared=1` and as global otherwise. In the 2 × 2 matmul, 93 WAIT cycles comprise 41 mandatory cycles, 35 global memory stalls (6.9% of 508 core-cycles), and 17 divide stalls (3.3%).
 - LSU busy time is the fraction of logged lane-cycles spent REQUESTING or WAITING. If only one of four lanes waits on memory, the core stalls for that cycle while the other three LSUs are idle.
 - Bus utilization is the number of data requests granted divided by `elapsed cycles × peak requests per cycle`. The peak is the smaller of the bandwidth cap and channel count, or the channel count alone when uncapped. Handshake cycles also count in elapsed time.
 
 ![Example execution trace](images/trace.png)
 
 ## Kernel listings
+
+The listings include illustrative `.threads` and `.data` metadata. The assembler accepts instructions and labels only. Tests supply thread counts and initial memory through `run_kernel`.
 
 ### Matrix Addition
 
@@ -130,3 +136,5 @@ RET                            ; end of kernel
 The [16 × 16 test](../test/test_matmul16.py) runs the same loop with N = 16 on 256 threads (64 blocks). `CONST` holds only 8 bits, so the kernel computes baseB = N × N = 256 and baseC = 2 × N × N = 512 with `MUL` and `ADD`. Matrix A holds values 256–300, so every load from A exercises bits above bit 7.
 
 The [divide test](../test/test_div.py) loads one dividend and one divisor per thread and stores the quotient. Its 16 cases cover 65535 / 1, 65535 / 65535, a divisor larger than the dividend, powers of two, and a zero divisor, which returns 65535.
+
+The [shared-memory test](../test/test_shared.py) stores each lane's input in shared words 60–63, then loads them back in reverse lane order. Global words 60–63 are unused, so a shared access that reached data memory would show in the final memory comparison. Its 32 data requests are the 16 `LDR` and 16 `STR`. Every `LDS` and `STS` spends 3 cycles in WAIT, both by default and at `MEM_LATENCY=8 MEM_BW=0.25`, while each global access spends at least 8.

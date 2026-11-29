@@ -5,7 +5,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-STATE_RE = re.compile(r"^STATE cycle=(\d+) core=(\d+) state=(\w+) lsu=([\w,]*)$")
+STATE_RE = re.compile(r"^STATE cycle=(\d+) core=(\d+) state=(\w+) lsu=([\w,]*)(?: shared=([01]))?$")
 DONE_RE = re.compile(r"^Completed in (\d+) cycles$")
 MEMORY_RE = re.compile(
     r"^MEMORY name=(\w+) latency=(\d+) bandwidth=(\S+) channels=(\d+) requests=(\d+)$"
@@ -35,9 +35,8 @@ def parse(path):
     next_cycle = Counter()
     peak_lanes = Counter()
     lsu = Counter()
-    waiting_on_memory = {}
-    divide_stall_cycles = 0
-    mem_stall_cycles = 0
+    held_by = {}
+    stalls = Counter()
     completed = None
     memory = None
 
@@ -59,16 +58,14 @@ def parse(path):
                 lsu.update(lanes)
                 if state == "WAIT":
                     # A second WAIT sample confirms the preceding cycle held the scheduler.
-                    if core in waiting_on_memory:
-                        if waiting_on_memory[core]:
-                            mem_stall_cycles += 1
-                        else:
-                            divide_stall_cycles += 1
-                    waiting_on_memory[core] = any(
-                        lane in ("REQUESTING", "WAITING") for lane in lanes
-                    )
+                    if core in held_by:
+                        stalls[held_by[core]] += 1
+                    if any(lane in ("REQUESTING", "WAITING") for lane in lanes):
+                        held_by[core] = "shared" if match[5] == "1" else "global"
+                    else:
+                        held_by[core] = "divide"
                 else:
-                    waiting_on_memory.pop(core, None)
+                    held_by.pop(core, None)
             elif line.startswith("STATE "):
                 raise ValueError(f"{path}: malformed STATE record: {line.rstrip()}")
             elif match := DONE_RE.match(line):
@@ -110,8 +107,10 @@ def parse(path):
         "core_states": dict(core_states),
         "per_core": {core: dict(states) for core, states in sorted(per_core.items())},
         "lsu_states": dict(lsu),
-        "mem_stall_fraction": mem_stall_cycles / core_cycles,
-        "divide_stall_fraction": divide_stall_cycles / core_cycles,
+        "mem_stall_fraction": (stalls["global"] + stalls["shared"]) / core_cycles,
+        "global_stall_fraction": stalls["global"] / core_cycles,
+        "shared_stall_fraction": stalls["shared"] / core_cycles,
+        "divide_stall_fraction": stalls["divide"] / core_cycles,
         "lsu_busy_fraction": (lsu["REQUESTING"] + lsu["WAITING"]) / lane_cycles
         if lane_cycles
         else 0.0,
@@ -154,8 +153,9 @@ def main(paths):
         else:
             print("  0 decoded instructions")
         print(
-            f"  memory stall {report['mem_stall_fraction']:.1%} and divide stall "
-            f"{report['divide_stall_fraction']:.1%} of core time, "
+            f"  stall: global memory {report['global_stall_fraction']:.1%}, shared memory "
+            f"{report['shared_stall_fraction']:.1%}, divide {report['divide_stall_fraction']:.1%} "
+            "of core time; "
             f"LSUs busy {report['lsu_busy_fraction']:.1%} of lane time"
         )
         if memory := report["memory"]:

@@ -7,7 +7,8 @@ module core #(
     parameter DATA_MEM_DATA_BITS = 16,
     parameter PROGRAM_MEM_ADDR_BITS = 8,
     parameter PROGRAM_MEM_DATA_BITS = 16,
-    parameter THREADS_PER_BLOCK = 4
+    parameter THREADS_PER_BLOCK = 4,
+    parameter SHARED_MEM_ADDR_BITS = 6
 ) (
     input wire clk,
     input wire reset,
@@ -49,7 +50,17 @@ module core #(
     wire [THREADS_PER_BLOCK-1:0] alu_busy;
     reg [DATA_MEM_DATA_BITS-1:0] lsu_out[THREADS_PER_BLOCK-1:0];
     wire [DATA_MEM_DATA_BITS-1:0] alu_out[THREADS_PER_BLOCK-1:0];
-    
+
+    // Per-lane shared memory ports
+    wire [THREADS_PER_BLOCK-1:0] shared_read_valid;
+    wire [SHARED_MEM_ADDR_BITS-1:0] shared_read_address [THREADS_PER_BLOCK-1:0];
+    wire [THREADS_PER_BLOCK-1:0] shared_read_ready;
+    wire [DATA_MEM_DATA_BITS-1:0] shared_read_data [THREADS_PER_BLOCK-1:0];
+    wire [THREADS_PER_BLOCK-1:0] shared_write_valid;
+    wire [SHARED_MEM_ADDR_BITS-1:0] shared_write_address [THREADS_PER_BLOCK-1:0];
+    wire [DATA_MEM_DATA_BITS-1:0] shared_write_data [THREADS_PER_BLOCK-1:0];
+    wire [THREADS_PER_BLOCK-1:0] shared_write_ready;
+
     // Decoded Instruction Signals
     reg [3:0] decoded_rd_address;
     reg [3:0] decoded_rs_address;
@@ -61,6 +72,7 @@ module core #(
     reg decoded_reg_write_enable;
     reg decoded_mem_read_enable;
     reg decoded_mem_write_enable;
+    reg decoded_mem_shared;
     reg decoded_nzp_write_enable;
     reg [1:0] decoded_reg_input_mux;
     reg [1:0] decoded_alu_arithmetic_mux;
@@ -97,6 +109,7 @@ module core #(
         .decoded_reg_write_enable(decoded_reg_write_enable),
         .decoded_mem_read_enable(decoded_mem_read_enable),
         .decoded_mem_write_enable(decoded_mem_write_enable),
+        .decoded_mem_shared(decoded_mem_shared),
         .decoded_nzp_write_enable(decoded_nzp_write_enable),
         .decoded_reg_input_mux(decoded_reg_input_mux),
         .decoded_alu_arithmetic_mux(decoded_alu_arithmetic_mux),
@@ -123,6 +136,22 @@ module core #(
         .done(done)
     );
 
+    shared_memory #(
+        .ADDR_BITS(SHARED_MEM_ADDR_BITS),
+        .DATA_BITS(DATA_MEM_DATA_BITS),
+        .NUM_CHANNELS(THREADS_PER_BLOCK)
+    ) shared_memory_instance (
+        .clk(clk),
+        .mem_read_valid(shared_read_valid),
+        .mem_read_address(shared_read_address),
+        .mem_read_ready(shared_read_ready),
+        .mem_read_data(shared_read_data),
+        .mem_write_valid(shared_write_valid),
+        .mem_write_address(shared_write_address),
+        .mem_write_data(shared_write_data),
+        .mem_write_ready(shared_write_ready)
+    );
+
     genvar i;
     generate
         for (i = 0; i < THREADS_PER_BLOCK; i = i + 1) begin : threads
@@ -143,7 +172,8 @@ module core #(
 
             lsu #(
                 .ADDR_BITS(DATA_MEM_ADDR_BITS),
-                .DATA_BITS(DATA_MEM_DATA_BITS)
+                .DATA_BITS(DATA_MEM_DATA_BITS),
+                .SHARED_ADDR_BITS(SHARED_MEM_ADDR_BITS)
             ) lsu_instance (
                 .clk(clk),
                 .reset(reset),
@@ -151,6 +181,15 @@ module core #(
                 .core_state(core_state),
                 .decoded_mem_read_enable(decoded_mem_read_enable),
                 .decoded_mem_write_enable(decoded_mem_write_enable),
+                .decoded_mem_shared(decoded_mem_shared),
+                .shared_read_valid(shared_read_valid[i]),
+                .shared_read_address(shared_read_address[i]),
+                .shared_read_ready(shared_read_ready[i]),
+                .shared_read_data(shared_read_data[i]),
+                .shared_write_valid(shared_write_valid[i]),
+                .shared_write_address(shared_write_address[i]),
+                .shared_write_data(shared_write_data[i]),
+                .shared_write_ready(shared_write_ready[i]),
                 .mem_read_valid(data_mem_read_valid[i]),
                 .mem_read_address(data_mem_read_address[i]),
                 .mem_read_ready(data_mem_read_ready[i]),

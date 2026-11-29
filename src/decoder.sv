@@ -19,6 +19,7 @@ module decoder (
     output reg decoded_reg_write_enable,
     output reg decoded_mem_read_enable,
     output reg decoded_mem_write_enable,
+    output reg decoded_mem_shared,
     output reg decoded_nzp_write_enable,
     output reg [1:0] decoded_reg_input_mux,
     output reg [1:0] decoded_alu_arithmetic_mux,
@@ -37,6 +38,8 @@ module decoder (
         LDR = 4'b0111,
         STR = 4'b1000,
         CONST = 4'b1001,
+        LDS = 4'b1010,
+        STS = 4'b1011,
         RET = 4'b1111;
 
     always @(posedge clk) begin 
@@ -49,13 +52,14 @@ module decoder (
             decoded_reg_write_enable <= 0;
             decoded_mem_read_enable <= 0;
             decoded_mem_write_enable <= 0;
+            decoded_mem_shared <= 0;
             decoded_nzp_write_enable <= 0;
             decoded_reg_input_mux <= 0;
             decoded_alu_arithmetic_mux <= 0;
             decoded_alu_output_mux <= 0;
             decoded_pc_mux <= 0;
             decoded_ret <= 0;
-        end else begin 
+        end else begin
             if (core_state == 3'b010) begin // DECODE
                 decoded_rd_address <= instruction[11:8];
                 decoded_rs_address <= instruction[7:4];
@@ -66,6 +70,7 @@ module decoder (
                 decoded_reg_write_enable <= 0;
                 decoded_mem_read_enable <= 0;
                 decoded_mem_write_enable <= 0;
+                decoded_mem_shared <= 0;
                 decoded_nzp_write_enable <= 0;
                 decoded_reg_input_mux <= 0;
                 decoded_alu_arithmetic_mux <= 0;
@@ -111,9 +116,19 @@ module decoder (
                     STR: begin 
                         decoded_mem_write_enable <= 1;
                     end
-                    CONST: begin 
+                    CONST: begin
                         decoded_reg_write_enable <= 1;
                         decoded_reg_input_mux <= 2'b10;
+                    end
+                    LDS: begin
+                        decoded_reg_write_enable <= 1;
+                        decoded_reg_input_mux <= 2'b01;
+                        decoded_mem_read_enable <= 1;
+                        decoded_mem_shared <= 1;
+                    end
+                    STS: begin
+                        decoded_mem_write_enable <= 1;
+                        decoded_mem_shared <= 1;
                     end
                     RET: begin 
                         decoded_ret <= 1;

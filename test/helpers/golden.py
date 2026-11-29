@@ -1,6 +1,20 @@
 """Instruction-level reference for tiny-gpu kernels."""
 
-NOP, BRNZP, CMP, ADD, SUB, MUL, DIV, LDR, STR, CONST, RET = 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15
+NOP, BRNZP, CMP, ADD, SUB, MUL, DIV, LDR, STR, CONST, LDS, STS, RET = (
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    15,
+)
 ALU = {
     ADD: lambda a, b: a + b,
     SUB: lambda a, b: a - b,
@@ -9,8 +23,17 @@ ALU = {
 }
 
 
-def run(program, data, threads, threads_per_block=4, data_bits=8, addr_bits=8, max_steps=100_000):
-    """Execute full blocks in order. Kernels must be independent across blocks."""
+def run(
+    program,
+    data,
+    threads,
+    threads_per_block=4,
+    data_bits=8,
+    addr_bits=8,
+    max_steps=100_000,
+    shared_bits=6,
+):
+    """Execute independent full blocks, requiring each shared load to follow a block-local store."""
     if threads % threads_per_block:
         raise ValueError(
             f"{threads} threads leave a partial block; the RTL takes the PC from the last lane, "
@@ -20,11 +43,22 @@ def run(program, data, threads, threads_per_block=4, data_bits=8, addr_bits=8, m
     memory = (list(data) + [0] * (1 << addr_bits))[: 1 << addr_bits]
 
     for block in range(threads // threads_per_block):
-        _run_block(program, memory, block, threads_per_block, mask, addr_mask, max_steps)
+        shared = [None] * (1 << shared_bits)
+        _run_block(program, memory, shared, block, threads_per_block, mask, addr_mask, max_steps)
     return memory
 
 
-def _run_block(program, memory, block, lanes, mask, addr_mask, max_steps):
+def _store(target, regs, rs, rt, address_mask, where):
+    stores = {}
+    for r in regs:
+        address = r[rs] & address_mask
+        if stores.setdefault(address, r[rt]) != r[rt]:
+            raise ValueError(f"{where}: lanes store different values to address {address}")
+    for address, value in stores.items():
+        target[address] = value
+
+
+def _run_block(program, memory, shared, block, lanes, mask, addr_mask, max_steps):
     regs = [[0] * 13 + [block & mask, lanes & mask, lane & mask] for lane in range(lanes)]
     nzp = [0] * lanes
     pc = 0
@@ -56,13 +90,13 @@ def _run_block(program, memory, block, lanes, mask, addr_mask, max_steps):
         elif op == LDR:
             result = [memory[r[rs] & addr_mask] for r in regs]
         elif op == STR:
-            stores = {}
-            for r in regs:
-                address = r[rs] & addr_mask
-                if stores.setdefault(address, r[rt]) != r[rt]:
-                    raise ValueError(f"{where}: lanes store different values to address {address}")
-            for address, value in stores.items():
-                memory[address] = value
+            _store(memory, regs, rs, rt, addr_mask, where)
+        elif op == LDS:
+            result = [shared[r[rs] & (len(shared) - 1)] for r in regs]
+            if None in result:
+                raise ValueError(f"{where}: loads a shared word this block has not stored")
+        elif op == STS:
+            _store(shared, regs, rs, rt, len(shared) - 1, f"{where}, shared memory")
         elif op == CONST:
             result = [imm & mask] * lanes
         elif op != NOP:

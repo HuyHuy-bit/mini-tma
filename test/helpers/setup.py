@@ -56,6 +56,7 @@ async def run_kernel(dut, program, data, threads, rows, thread_id=None):
         threads_per_block=int(dut.THREADS_PER_BLOCK.value),
         data_bits=data_memory.data_bits,
         addr_bits=data_memory.addr_bits,
+        shared_bits=int(dut.SHARED_MEM_ADDR_BITS.value),
     )
     await setup(dut, program_memory, program, data_memory, data, threads)
     data_memory.display(rows)

@@ -1,6 +1,6 @@
 """Self-check for golden.py. Run: python test/helpers/test_golden.py"""
 
-from golden import ADD, BRNZP, CMP, CONST, DIV, LDR, MUL, NOP, RET, STR, SUB, run
+from golden import ADD, BRNZP, CMP, CONST, DIV, LDR, LDS, MUL, NOP, RET, STR, STS, SUB, run
 
 
 def ins(op, a=0, b=0, c=0):
@@ -106,7 +106,36 @@ def test_matmul_2x2_from_rtl_test():
     assert run(program, [1, 2, 3, 4, 1, 2, 3, 4], threads=4)[8:12] == [7, 10, 15, 22]
 
 
+def test_shared_memory():
+    # Each block reverses its lanes through shared words 60-63; global 60-63 must stay zero.
+    program = GLOBAL_ID + [
+        ins(LDR, 1, 0),
+        imm(CONST, 2, 60),
+        ins(ADD, 2, 2, 15),
+        ins(STS, 0, 2, 1),
+        imm(CONST, 3, 63),
+        ins(SUB, 3, 3, 15),
+        ins(LDS, 4, 3),
+        imm(CONST, 5, 16),
+        ins(ADD, 5, 5, 0),
+        ins(STR, 0, 5, 4),
+        ins(RET),
+    ]
+    memory = run(program, list(range(100, 108)), threads=8)
+    assert memory[16:24] == [103, 102, 101, 100, 107, 106, 105, 104]
+    assert memory[60:64] == [0, 0, 0, 0]
+
+
 def test_rejects_undefined_behavior():
+    # Block 0 stores shared word 0; block 1 skips the store, then loads it.
+    stale_shared = [
+        imm(CONST, 1, 0),
+        ins(CMP, 0, 13, 1),
+        imm(BRNZP, 0b1000, 4),
+        ins(STS, 0, 1, 1),
+        ins(LDS, 2, 1),
+        ins(RET),
+    ]
     cases = [
         (GLOBAL_ID + [ins(RET)], 6, ValueError),  # partial block
         (
@@ -115,7 +144,10 @@ def test_rejects_undefined_behavior():
             ValueError,
         ),
         (GLOBAL_ID + [imm(CONST, 1, 0), ins(STR, 0, 1, 0), ins(RET)], 4, ValueError),  # store race
-        ([ins(0b1010), ins(RET)], 4, NotImplementedError),
+        (GLOBAL_ID + [imm(CONST, 1, 0), ins(STS, 0, 1, 0), ins(RET)], 4, ValueError),
+        ([imm(CONST, 1, 0), ins(LDS, 2, 1), ins(RET)], 4, ValueError),  # load before store
+        (stale_shared, 8, ValueError),
+        ([ins(0b1100), ins(RET)], 4, NotImplementedError),
         ([ins(NOP)], 4, IndexError),
         ([ins(CMP, 0, 0, 0), imm(BRNZP, 0b0100, 0)], 4, RuntimeError),  # BRz to itself forever
     ]
@@ -127,12 +159,22 @@ def test_rejects_undefined_behavior():
         raise AssertionError(f"accepted {program} with {threads} threads")
 
 
+def test_positional_step_limit():
+    try:
+        run([ins(NOP), ins(RET)], [], 4, 4, 8, 8, 1)
+    except RuntimeError:
+        return
+    raise AssertionError("positional max_steps was ignored")
+
+
 if __name__ == "__main__":
+    test_positional_step_limit()
     test_thread_ids_are_read_only()
     test_alu_width()
     test_divide_by_zero()
     test_load_loop()
     test_pc_wraps_after_last_instruction()
     test_matmul_2x2_from_rtl_test()
+    test_shared_memory()
     test_rejects_undefined_behavior()
     print("golden self-check passed")

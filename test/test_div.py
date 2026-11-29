@@ -1,5 +1,7 @@
 import cocotb
 
+from kernels.asm import assemble
+
 from .helpers.setup import run_kernel
 
 # Unsigned (dividend, divisor) pairs.
@@ -13,19 +15,19 @@ CASES = [
 
 @cocotb.test()
 async def test_div(dut):
-    program = [
-        0b0101000011011110,  # MUL R0, %blockIdx, %blockDim
-        0b0011000000001111,  # ADD R0, R0, %threadIdx
-        0b1001000100010000,  # CONST R1, #16
-        0b1001001000100000,  # CONST R2, #32
-        0b0111001100000000,  # LDR R3, R0
-        0b0011010000010000,  # ADD R4, R1, R0
-        0b0111010001000000,  # LDR R4, R4
-        0b0110010100110100,  # DIV R5, R3, R4
-        0b0011011000100000,  # ADD R6, R2, R0
-        0b1000000001100101,  # STR R6, R5
-        0b1111000000000000,  # RET
-    ]
+    program = assemble("""
+        MUL R0, %blockIdx, %blockDim
+        ADD R0, R0, %threadIdx
+        CONST R1, #16
+        CONST R2, #32
+        LDR R3, R0
+        ADD R4, R1, R0
+        LDR R4, R4
+        DIV R5, R3, R4
+        ADD R6, R2, R0
+        STR R6, R5
+        RET
+    """)
     dividends, divisors = zip(*CASES)
     memory = await run_kernel(
         dut, program, list(dividends) + list(divisors), threads=len(CASES), rows=48, thread_id=14

@@ -64,6 +64,10 @@ def format_instruction(instruction: str) -> str:
         return f"STR {rs}, {rt}"
     elif opcode == "1001":
         return f"CONST {rd}, {imm}"
+    elif opcode == "1010":
+        return f"LDS {rd}, {rs}"
+    elif opcode == "1011":
+        return f"STS {rs}, {rt}"
     elif opcode == "1111":
         return "RET"
     return "UNKNOWN"
@@ -110,7 +114,8 @@ def format_cycle(dut, cycle_id: int, thread_id: Optional[int] = None):
         state = format_core_state(str(instance.core_state.value))
         lsu_states = [format_lsu_state(str(t.lsu_instance.lsu_state.value)) for t in threads]
         logger.info(
-            f"STATE cycle={cycle_id} core={core_id} state={state} lsu={','.join(lsu_states)}"
+            f"STATE cycle={cycle_id} core={core_id} state={state} lsu={','.join(lsu_states)} "
+            f"shared={int(instance.decoded_mem_shared.value)}"
         )
         logger.debug(f"\n+--------------------- Core {core.i.value} ---------------------+")
 
