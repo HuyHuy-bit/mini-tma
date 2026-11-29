@@ -2,7 +2,7 @@
 .NOTPARALLEL:
 .DEFAULT_GOAL := compile
 
-test: test_matadd test_matmul test_div test_matmul16 test_shared test_matmul16_tiled
+test: test_matadd test_matmul test_div test_matmul16 test_shared test_matmul16_tiled test_matmul16_coarse
 
 test_%: compile
 	iverilog -o build/sim.vvp -s gpu -g2012 build/gpu.v

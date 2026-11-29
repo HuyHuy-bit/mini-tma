@@ -13,7 +13,8 @@ Tests pass assembly source to `assemble(source)`, which returns 16-bit instructi
 | `test_div` | 16 | 32–47 | 16 quotients, including a zero divisor | 338 |
 | `test_matmul16` | 256 | 512–767 | A × B, computed in the test | 87,592 |
 | `test_shared` | 16 | 16–31 | Each block's inputs in reverse lane order | 340 |
-| `test_matmul16_tiled` | 64 | 512–767 | The same A × B as `test_matmul16` | 45,144 |
+| `test_matmul16_tiled` | 64 | 512–767 | The same A × B as `test_matmul16` | 38,736 |
+| `test_matmul16_coarse` | 64 | 512–767 | The same A × B as `test_matmul16` | 34,760 |
 
 ## Memory timing
 
@@ -140,13 +141,16 @@ The [divide test](../test/test_div.py) loads one dividend and one divisor per th
 
 The [shared-memory test](../test/test_shared.py) stores each lane's input in shared words 60–63, then loads them back in reverse lane order. Global words 60–63 are unused, so a shared access that reached data memory would show in the final memory comparison. Its 32 data requests are the 16 `LDR` and 16 `STR`. Every `LDS` and `STS` spends 3 cycles in WAIT, both by default and at `MEM_LATENCY=8 MEM_BW=0.25`, while each global access spends at least 8.
 
-The [tiled 16 × 16 test](../test/test_matmul16_tiled.py) runs the same inputs as `test_matmul16`. Each 4-lane block computes one 4 × 4 tile of C. In each of four k-steps, every lane copies one row of a 4 × 4 A tile and one row of a 4 × 4 B tile into shared memory, then accumulates its row of the C tile from shared memory. It issues 2,304 data requests against 8,448 for the naive kernel.
+The [tiled 16 × 16 test](../test/test_matmul16_tiled.py) runs the same inputs as `test_matmul16`. Each 4-lane block computes one 4 × 4 tile of C. In each of four k-steps, every lane copies one row of a 4 × 4 B tile into shared memory, then accumulates its row of the C tile from B in shared memory and A in global memory. Only B is staged because all four lanes read each B word, while each lane alone reads its row of A. It issues 2,304 data requests against 8,448 for the naive kernel.
 
-| Setting | `test_matmul16` cycles | `test_matmul16_tiled` cycles |
-| --- | ---: | ---: |
-| default | 87,592 | 45,144 |
-| `MEM_LATENCY=8` | 95,057 | 47,953 |
-| `MEM_BW=0.5` | 94,984 | 47,160 |
-| `MEM_LATENCY=8 MEM_BW=0.25` | 107,729 | 51,409 |
+The [coarsened control](../test/test_matmul16_coarse.py) keeps the tiled kernel's thread mapping, unrolling, and loop control, but reads every operand from global memory. It runs 5,312 instructions and issues 5,376 data requests. The tiled kernel runs 6,336 and issues 2,304, and the naive kernel runs 14,272 and issues 8,448.
 
-The tiled kernel also executes 7,408 instructions against 14,272, because each thread computes four outputs in unrolled loops. That accounts for most of the default-timing difference. Shared memory shows in the smaller slowdown under slower memory: 6,265 extra cycles against 20,137 at `MEM_LATENCY=8 MEM_BW=0.25`.
+| Setting | `test_matmul16` | `test_matmul16_coarse` | `test_matmul16_tiled` |
+| --- | ---: | ---: | ---: |
+| default | 87,592 | 34,760 | 38,736 |
+| `MEM_LATENCY=8` | 95,057 | 39,489 | 41,417 |
+| `MEM_BW=0.5` | 94,984 | 39,464 | 40,752 |
+| `MEM_LATENCY=8 MEM_BW=0.25` | 107,729 | 47,553 | 44,873 |
+| `MEM_LATENCY=32 MEM_BW=0.25` | 135,268 | 64,533 | 51,499 |
+
+Values are cycles. Computing four outputs per thread accounts for the drop from the naive kernel. Copying B tiles into shared memory costs the tiled kernel 1,024 instructions more than the control. It overtakes the control only once memory is slow enough for the 3,072 avoided requests to pay off, in the last two settings.

@@ -9,9 +9,10 @@ N, T = 16, 4
 
 @cocotb.test()
 async def test_matmul16_tiled(dut):
-    # Kernel B: each 4-lane block computes one 4x4 tile of C. Per k-step, every lane copies one row
-    # of the A tile and one row of the B tile into shared memory (As at 0-15, Bs at 16-31), then
-    # lane r accumulates row r of the C tile from shared memory. Lockstep lanes need no barrier.
+    # Kernel B: kernel A' with the B operands read from shared memory. Each 4-lane block computes
+    # one 4x4 tile of C. Per k-step, lane r copies row r of the 4x4 B tile into shared words 4r-4r+3,
+    # then accumulates row r of the C tile. Only the B tile is staged: lane r alone reads A[row], so
+    # A comes straight from global memory as in kernel A'. Lockstep lanes need no barrier.
     program = assemble("""
         CONST R3, #1
         CONST R8, #4
@@ -21,12 +22,13 @@ async def test_matmul16_tiled(dut):
         SUB R11, %blockIdx, R10        ; tile_col
         ADD R10, R10, %threadIdx       ; row = 4 * tile_row + r
         MUL R0, R10, R12               ; pA = &A[row][0]
-        MUL R2, %threadIdx, R8         ; &As[r][0] = 4r
+        MUL R2, %threadIdx, R8         ; &Bs[r][0] = 4r
         MUL R1, %threadIdx, R12
         MUL R9, R11, R8
         ADD R1, R1, R9
         MUL R9, R12, R12
         ADD R1, R1, R9                 ; pB = &B[r][4 * tile_col], B starts at 256
+        CONST R11, #61
         CONST R4, #0                   ; acc[0..3]
         CONST R5, #0
         CONST R6, #0
@@ -34,26 +36,11 @@ async def test_matmul16_tiled(dut):
         CONST R12, #0                  ; k-step
 
     STEP:
-        ; As[r][j] = A[row][k0 + j]
-        LDR R8, R0
+        ; Bs[r][j] = B[k0 + r][4 * tile_col + j], stored at 4r + j
+        LDR R8, R1
         STS R2, R8
-        ADD R0, R0, R3
+        ADD R1, R1, R3
         ADD R9, R2, R3
-        LDR R8, R0
-        STS R9, R8
-        ADD R0, R0, R3
-        ADD R9, R9, R3
-        LDR R8, R0
-        STS R9, R8
-        ADD R0, R0, R3
-        ADD R9, R9, R3
-        LDR R8, R0
-        STS R9, R8
-        ADD R0, R0, R3
-
-        ; Bs[r][j] = B[k0 + r][4 * tile_col + j], stored at 16 + 4r + j
-        CONST R9, #16
-        ADD R9, R9, R2
         LDR R8, R1
         STS R9, R8
         ADD R1, R1, R3
@@ -64,88 +51,84 @@ async def test_matmul16_tiled(dut):
         ADD R9, R9, R3
         LDR R8, R1
         STS R9, R8
-        ADD R1, R1, R3
-        ADD R9, R9, R3
-        LDR R8, R1
-        STS R9, R8
-        CONST R8, #61
-        ADD R1, R1, R8                 ; 3 + 61 = 64 words: down 4 rows of B
+        ADD R1, R1, R11                ; 3 + 61 = 64 words: down 4 rows of B
 
-        ; acc[c] += As[r][k] * Bs[k][c]; Bs[k][c] is at 16 + 4k + c for every lane
-        LDS R10, R2                    ; As[r][0]
-        CONST R9, #16
-        LDS R11, R9
-        MUL R11, R10, R11
-        ADD R4, R4, R11
-        CONST R9, #17
-        LDS R11, R9
-        MUL R11, R10, R11
-        ADD R5, R5, R11
-        CONST R9, #18
-        LDS R11, R9
-        MUL R11, R10, R11
-        ADD R6, R6, R11
-        CONST R9, #19
-        LDS R11, R9
-        MUL R11, R10, R11
-        ADD R7, R7, R11
+        ; Four unrolled k: acc[c] += A[row][k0 + k] * Bs[k][c], at shared 4k + c for every lane
+        LDR R8, R0
+        ADD R0, R0, R3
+        CONST R9, #0
+        LDS R10, R9
+        MUL R10, R8, R10
+        ADD R4, R4, R10
+        CONST R9, #1
+        LDS R10, R9
+        MUL R10, R8, R10
+        ADD R5, R5, R10
+        CONST R9, #2
+        LDS R10, R9
+        MUL R10, R8, R10
+        ADD R6, R6, R10
+        CONST R9, #3
+        LDS R10, R9
+        MUL R10, R8, R10
+        ADD R7, R7, R10
 
-        ADD R8, R2, R3
-        LDS R10, R8                    ; As[r][1]
-        CONST R9, #20
-        LDS R11, R9
-        MUL R11, R10, R11
-        ADD R4, R4, R11
-        CONST R9, #21
-        LDS R11, R9
-        MUL R11, R10, R11
-        ADD R5, R5, R11
-        CONST R9, #22
-        LDS R11, R9
-        MUL R11, R10, R11
-        ADD R6, R6, R11
-        CONST R9, #23
-        LDS R11, R9
-        MUL R11, R10, R11
-        ADD R7, R7, R11
+        LDR R8, R0
+        ADD R0, R0, R3
+        CONST R9, #4
+        LDS R10, R9
+        MUL R10, R8, R10
+        ADD R4, R4, R10
+        CONST R9, #5
+        LDS R10, R9
+        MUL R10, R8, R10
+        ADD R5, R5, R10
+        CONST R9, #6
+        LDS R10, R9
+        MUL R10, R8, R10
+        ADD R6, R6, R10
+        CONST R9, #7
+        LDS R10, R9
+        MUL R10, R8, R10
+        ADD R7, R7, R10
 
-        ADD R8, R8, R3
-        LDS R10, R8                    ; As[r][2]
-        CONST R9, #24
-        LDS R11, R9
-        MUL R11, R10, R11
-        ADD R4, R4, R11
-        CONST R9, #25
-        LDS R11, R9
-        MUL R11, R10, R11
-        ADD R5, R5, R11
-        CONST R9, #26
-        LDS R11, R9
-        MUL R11, R10, R11
-        ADD R6, R6, R11
-        CONST R9, #27
-        LDS R11, R9
-        MUL R11, R10, R11
-        ADD R7, R7, R11
+        LDR R8, R0
+        ADD R0, R0, R3
+        CONST R9, #8
+        LDS R10, R9
+        MUL R10, R8, R10
+        ADD R4, R4, R10
+        CONST R9, #9
+        LDS R10, R9
+        MUL R10, R8, R10
+        ADD R5, R5, R10
+        CONST R9, #10
+        LDS R10, R9
+        MUL R10, R8, R10
+        ADD R6, R6, R10
+        CONST R9, #11
+        LDS R10, R9
+        MUL R10, R8, R10
+        ADD R7, R7, R10
 
-        ADD R8, R8, R3
-        LDS R10, R8                    ; As[r][3]
-        CONST R9, #28
-        LDS R11, R9
-        MUL R11, R10, R11
-        ADD R4, R4, R11
-        CONST R9, #29
-        LDS R11, R9
-        MUL R11, R10, R11
-        ADD R5, R5, R11
-        CONST R9, #30
-        LDS R11, R9
-        MUL R11, R10, R11
-        ADD R6, R6, R11
-        CONST R9, #31
-        LDS R11, R9
-        MUL R11, R10, R11
-        ADD R7, R7, R11
+        LDR R8, R0
+        ADD R0, R0, R3
+        CONST R9, #12
+        LDS R10, R9
+        MUL R10, R8, R10
+        ADD R4, R4, R10
+        CONST R9, #13
+        LDS R10, R9
+        MUL R10, R8, R10
+        ADD R5, R5, R10
+        CONST R9, #14
+        LDS R10, R9
+        MUL R10, R8, R10
+        ADD R6, R6, R10
+        CONST R9, #15
+        LDS R10, R9
+        MUL R10, R8, R10
+        ADD R7, R7, R10
 
         ADD R12, R12, R3
         CONST R8, #4
@@ -166,7 +149,7 @@ async def test_matmul16_tiled(dut):
         STR R9, R7
         RET
     """)
-    # Same inputs as test_matmul16, so kernel A and kernel B compare directly.
+    # Same inputs as test_matmul16 and test_matmul16_coarse, so kernels A, A' and B compare directly.
     a = [256 + (r * N + k) % 45 for r in range(N) for k in range(N)]
     b = [(k * 3 + c) % 8 + 1 for k in range(N) for c in range(N)]
     threads = (N // T) ** 2 * T

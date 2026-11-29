@@ -19,7 +19,7 @@ python -m pip install cocotb==1.9.2
 make test
 ```
 
-Use `make test_matadd`, `make test_matmul`, `make test_div`, `make test_matmul16`, `make test_shared`, or `make test_matmul16_tiled` to run one kernel. Each target checks its output values and final data memory and prints cycle counts from that run’s trace.
+Use `make test_matadd`, `make test_matmul`, `make test_div`, `make test_matmul16`, `make test_shared`, `make test_matmul16_tiled`, or `make test_matmul16_coarse` to run one kernel. Each target checks its output values and final data memory and prints cycle counts from that run’s trace.
 
 - [Architecture and ISA](docs/architecture.md) covers the memory interfaces, instruction stages, register map, and branch limitations.
 - [Kernel verification](docs/verification.md) includes the assembly listings, expected results, memory latency and bandwidth settings, and how to interpret a trace.
