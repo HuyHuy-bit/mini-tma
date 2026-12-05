@@ -5,10 +5,10 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-STATE_RE = re.compile(r"^STATE cycle=(\d+) core=(\d+) state=(\w+) lsu=([\w,]*)(?: shared=([01]))?$")
+STATE_RE = re.compile(r"^STATE cycle=(\d+) core=(\d+) state=(\w+) lsu=([\w,]*)(?: shared=([01]))?(?: tma=([01]))?$")
 DONE_RE = re.compile(r"^Completed in (\d+) cycles$")
 MEMORY_RE = re.compile(
-    r"^MEMORY name=(\w+) latency=(\d+) bandwidth=(\S+) channels=(\d+) requests=(\d+)$"
+    r"^MEMORY name=(\w+) latency=(\d+) bandwidth=(\S+) channels=(\d+) requests=(\d+)(?: tma_setup=(\d+))?$"
 )
 LOG_DIR = Path(__file__).resolve().parent.parent / "test" / "logs"
 
@@ -63,7 +63,7 @@ def parse(path):
                     if any(lane in ("REQUESTING", "WAITING") for lane in lanes):
                         held_by[core] = "shared" if match[5] == "1" else "global"
                     else:
-                        held_by[core] = "divide"
+                        held_by[core] = "tma" if match[6] == "1" else "divide"
                 else:
                     held_by.pop(core, None)
             elif line.startswith("STATE "):
@@ -77,6 +77,7 @@ def parse(path):
                     "bandwidth": float(match[3]),
                     "channels": int(match[4]),
                     "requests": int(match[5]),
+                    "tma_setup": int(match[6]) if match[6] else None,
                 }
             elif line.startswith("MEMORY "):
                 raise ValueError(f"{path}: malformed MEMORY record: {line.rstrip()}")
@@ -110,6 +111,7 @@ def parse(path):
         "mem_stall_fraction": (stalls["global"] + stalls["shared"]) / core_cycles,
         "global_stall_fraction": stalls["global"] / core_cycles,
         "shared_stall_fraction": stalls["shared"] / core_cycles,
+        "tma_stall_fraction": stalls["tma"] / core_cycles,
         "divide_stall_fraction": stalls["divide"] / core_cycles,
         "lsu_busy_fraction": (lsu["REQUESTING"] + lsu["WAITING"]) / lane_cycles
         if lane_cycles
@@ -154,7 +156,8 @@ def main(paths):
             print("  0 decoded instructions")
         print(
             f"  stall: global memory {report['global_stall_fraction']:.1%}, shared memory "
-            f"{report['shared_stall_fraction']:.1%}, divide {report['divide_stall_fraction']:.1%} "
+            f"{report['shared_stall_fraction']:.1%}, TMA {report['tma_stall_fraction']:.1%}, "
+            f"divide {report['divide_stall_fraction']:.1%} "
             "of core time; "
             f"LSUs busy {report['lsu_busy_fraction']:.1%} of lane time"
         )
@@ -163,6 +166,7 @@ def main(paths):
                 f"  {memory['name']} memory: latency {memory['latency']} cycles, "
                 f"bandwidth {memory['bandwidth']:g} req/cycle, {memory['requests']} requests, "
                 f"bus {report['bus_utilization']:.1%} of peak"
+                + (f", TMA setup delay {memory['tma_setup']} cycles" if memory["tma_setup"] is not None else "")
             )
         print(f"\n  Core time by state ({core_cycles} core-cycles)")
         _table(report["core_states"], CORE_STATES)

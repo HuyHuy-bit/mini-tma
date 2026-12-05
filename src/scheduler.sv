@@ -17,6 +17,7 @@ module scheduler #(
     input reg [2:0] fetcher_state,
     input reg [1:0] lsu_state [THREADS_PER_BLOCK-1:0],
     input reg [THREADS_PER_BLOCK-1:0] alu_busy,
+    input wire tma_stall,
 
     // Current & Next PC
     output reg [7:0] current_pc,
@@ -67,7 +68,7 @@ module scheduler #(
                         end
                     end
 
-                    if (!any_lane_busy) begin
+                    if (!any_lane_busy && !tma_stall) begin
                         core_state <= EXECUTE;
                     end
                 end

@@ -1,11 +1,15 @@
-.PHONY: compile test
+.PHONY: compile test unit_%
 .NOTPARALLEL:
 .DEFAULT_GOAL := compile
 
-test: test_matadd test_matmul test_div test_matmul16 test_shared test_matmul16_tiled test_matmul16_coarse
+TMA_SETUP_CYCLES ?= 0
+RANDOM_SEED ?= 1
+
+test: unit_tma test_matadd test_matmul test_div test_matmul16 test_shared test_matmul16_tiled test_matmul16_coarse test_tma test_matmul16_tma
+	$(MAKE) unit_tma TMA_SETUP_CYCLES=3
 
 test_%: compile
-	iverilog -o build/sim.vvp -s gpu -g2012 build/gpu.v
+	iverilog -o build/sim.vvp -s gpu -g2012 -Pgpu.TMA_SETUP_CYCLES=$(TMA_SETUP_CYCLES) build/gpu.v
 	@set -e; \
 	trace=$$(mktemp test/logs/log_$$(date +%Y%m%d%H%M%S)_$*_XXXXXX.txt); \
 	: > results.xml; \
@@ -13,6 +17,17 @@ test_%: compile
 		vvp -M $$(cocotb-config --lib-dir) -m libcocotbvpi_icarus build/sim.vvp; \
 	python3 -c 'from pathlib import Path; from cocotb.runner import check_results_file; check_results_file(Path("results.xml"))'; \
 	python3 analysis/parse_log.py "$$trace"
+
+unit_%: | build
+	@echo '`timescale 1ns/1ns' > build/$*.tmp.v
+	sv2v src/$*.sv >> build/$*.tmp.v
+	mv build/$*.tmp.v build/$*.v
+	iverilog -o build/$*.vvp -s $* -g2012 -P$*.SETUP_CYCLES=$(TMA_SETUP_CYCLES) build/$*.v
+	@set -e; \
+	: > results.xml; \
+	RANDOM_SEED=$(RANDOM_SEED) LIBPYTHON_LOC=$$(cocotb-config --libpython) MODULE=test.unit_$* \
+		vvp -M $$(cocotb-config --lib-dir) -m libcocotbvpi_icarus build/$*.vvp; \
+	python3 -c 'from pathlib import Path; from cocotb.runner import check_results_file; check_results_file(Path("results.xml"))'
 
 build:
 	mkdir -p $@

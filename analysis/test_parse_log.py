@@ -39,6 +39,8 @@ def test_parse():
     assert r["memory"]["latency"] == 2 and r["bus_utilization"] == 3 / 12
     assert check(LOG.replace("bandwidth=inf", "bandwidth=2"))["bus_utilization"] == 3 / 8
     assert check(LOG.replace("MEMORY", "#"))["memory"] is None
+    assert r["memory"]["tma_setup"] is None
+    assert check(LOG.replace("requests=3", "requests=3 tma_setup=128"))["memory"]["tma_setup"] == 128
 
 
 def test_legacy_trace():
@@ -55,6 +57,14 @@ def test_shared_stall():
     assert r["divide_stall_fraction"] == 2 / 8
 
 
+def test_tma_stall():
+    # core 1's three WAIT samples (all lanes IDLE) become TMA stall instead of divide
+    r = check(re.sub(r"(core=1 .*shared=0)", r"\1 tma=1", LOG))
+    assert r["tma_stall_fraction"] == 2 / 8 and r["divide_stall_fraction"] == 0
+    assert r["global_stall_fraction"] == 2 / 8
+    assert check(LOG)["tma_stall_fraction"] == 0  # records without tma= still parse
+
+
 def test_unfinished_wait():
     unfinished = check("STATE cycle=0 core=0 state=WAIT lsu=REQUESTING shared=0\n")
     assert unfinished["global_stall_fraction"] == 0 and unfinished["divide_stall_fraction"] == 0
@@ -67,6 +77,7 @@ def test_rejects_bad_logs():
         LOG.replace("cycle=1 core=1", "cycle=0 core=1"),
         LOG.replace("state=WAIT", "state=TYPO"),
         LOG.replace("lsu=IDLE shared=0", "lsu=IDLE shared=2"),
+        LOG.replace("lsu=IDLE shared=0", "lsu=IDLE shared=0 tma=2"),
         "Completed in 3 cycles\n",
         LOG.replace("requests=3", "requests=x"),
         LOG.replace("channels=3", "channels=0"),
@@ -83,6 +94,7 @@ if __name__ == "__main__":
     test_parse()
     test_legacy_trace()
     test_shared_stall()
+    test_tma_stall()
     test_unfinished_wait()
     test_rejects_bad_logs()
     print("parse_log self-check passed")

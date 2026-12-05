@@ -26,7 +26,10 @@ module decoder (
     output reg decoded_alu_output_mux,
     output reg decoded_pc_mux,
 
-    output reg decoded_ret
+    output reg decoded_ret,
+    output reg decoded_tma_cfg,
+    output reg decoded_tma_ld,
+    output reg decoded_tma_wait
 );
     localparam NOP = 4'b0000,
         BRnzp = 4'b0001,
@@ -40,6 +43,9 @@ module decoder (
         CONST = 4'b1001,
         LDS = 4'b1010,
         STS = 4'b1011,
+        TMA_CFG = 4'b1100,
+        TMA_LD = 4'b1101,
+        TMA_WAIT = 4'b1110,
         RET = 4'b1111;
 
     always @(posedge clk) begin 
@@ -59,6 +65,9 @@ module decoder (
             decoded_alu_output_mux <= 0;
             decoded_pc_mux <= 0;
             decoded_ret <= 0;
+            decoded_tma_cfg <= 0;
+            decoded_tma_ld <= 0;
+            decoded_tma_wait <= 0;
         end else begin
             if (core_state == 3'b010) begin // DECODE
                 decoded_rd_address <= instruction[11:8];
@@ -77,6 +86,9 @@ module decoder (
                 decoded_alu_output_mux <= 0;
                 decoded_pc_mux <= 0;
                 decoded_ret <= 0;
+                decoded_tma_cfg <= 0;
+                decoded_tma_ld <= 0;
+                decoded_tma_wait <= 0;
 
                 case (instruction[15:12])
                     NOP: begin 
@@ -129,6 +141,15 @@ module decoder (
                     STS: begin
                         decoded_mem_write_enable <= 1;
                         decoded_mem_shared <= 1;
+                    end
+                    TMA_CFG: begin
+                        decoded_tma_cfg <= 1;
+                    end
+                    TMA_LD: begin
+                        decoded_tma_ld <= 1;
+                    end
+                    TMA_WAIT: begin
+                        decoded_tma_wait <= 1;
                     end
                     RET: begin 
                         decoded_ret <= 1;

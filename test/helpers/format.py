@@ -115,7 +115,8 @@ def format_cycle(dut, cycle_id: int, thread_id: Optional[int] = None):
         lsu_states = [format_lsu_state(str(t.lsu_instance.lsu_state.value)) for t in threads]
         logger.info(
             f"STATE cycle={cycle_id} core={core_id} state={state} lsu={','.join(lsu_states)} "
-            f"shared={int(instance.decoded_mem_shared.value)}"
+            f"shared={int(instance.decoded_mem_shared.value)} "
+            f"tma={int(instance.decoded_tma_ld.value) | int(instance.decoded_tma_wait.value)}"
         )
         logger.debug(f"\n+--------------------- Core {core.i.value} ---------------------+")
 

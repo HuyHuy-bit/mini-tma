@@ -22,6 +22,7 @@ async def setup(
     clock = Clock(dut.clk, 25, units="us")
     cocotb.start_soon(clock.start())
 
+    dut.start.value = 0  # a previous test in the same simulation leaves it high
     dut.reset.value = 1
     await RisingEdge(dut.clk)
     dut.reset.value = 0
@@ -75,7 +76,8 @@ async def run_kernel(dut, program, data, threads, rows, thread_id=None):
     logger.info(
         f"MEMORY name=data latency={timing.latency} "
         f"bandwidth={'inf' if timing.bandwidth is None else timing.bandwidth} "
-        f"channels={data_memory.channels} requests={timing.requests}"
+        f"channels={data_memory.channels} requests={timing.requests} "
+        f"tma_setup={int(dut.TMA_SETUP_CYCLES.value)}"
     )
     data_memory.display(rows)
     assert len(data_memory.memory) == len(expected)

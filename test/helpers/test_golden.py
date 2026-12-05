@@ -1,6 +1,24 @@
 """Self-check for golden.py. Run: python test/helpers/test_golden.py"""
 
-from golden import ADD, BRNZP, CMP, CONST, DIV, LDR, LDS, MUL, NOP, RET, STR, STS, SUB, run
+from golden import (
+    ADD,
+    BRNZP,
+    CMP,
+    CONST,
+    DIV,
+    LDR,
+    LDS,
+    MUL,
+    NOP,
+    RET,
+    STR,
+    STS,
+    SUB,
+    TMA_CFG,
+    TMA_LD,
+    TMA_WAIT,
+    run,
+)
 
 
 def ins(op, a=0, b=0, c=0):
@@ -147,7 +165,6 @@ def test_rejects_undefined_behavior():
         (GLOBAL_ID + [imm(CONST, 1, 0), ins(STS, 0, 1, 0), ins(RET)], 4, ValueError),
         ([imm(CONST, 1, 0), ins(LDS, 2, 1), ins(RET)], 4, ValueError),  # load before store
         (stale_shared, 8, ValueError),
-        ([ins(0b1100), ins(RET)], 4, NotImplementedError),
         ([ins(NOP)], 4, IndexError),
         ([ins(CMP, 0, 0, 0), imm(BRNZP, 0b0100, 0)], 4, RuntimeError),  # BRz to itself forever
     ]
@@ -157,6 +174,62 @@ def test_rejects_undefined_behavior():
         except error:
             continue
         raise AssertionError(f"accepted {program} with {threads} threads")
+
+
+W = dict(data_bits=16, addr_bits=16)
+
+
+def tma_program(body, lane_offset=False):
+    # rows 2, cols 3, stride 5; R1 = 10 (global base), R2 = 4 (shared dst)
+    head = [imm(TMA_CFG, 0, 2), imm(TMA_CFG, 1, 3), imm(TMA_CFG, 2, 5)]
+    head += [imm(CONST, 1, 10), imm(CONST, 2, 4)]
+    head += [ins(ADD, 1, 1, 15)] if lane_offset else []  # R1 = 10 + threadIdx
+    return head + [ins(TMA_LD, 0, 1, 2)] + body + [ins(RET)]
+
+
+def read_back(words):  # LDS shared 4.. and STR to global 100..
+    out = []
+    for w in range(words):
+        out += [imm(CONST, 3, 4 + w), ins(LDS, 4, 3), imm(CONST, 5, 100 + w), ins(STR, 0, 5, 4)]
+    return out
+
+
+def rejects(program, message):
+    try:
+        run(program, [0] * 40, threads=4, **W)
+    except ValueError as error:
+        assert message in str(error), error
+        return
+    raise AssertionError(f"accepted {message!r} case")
+
+
+def test_tma_copies_tile():
+    program = tma_program([imm(TMA_WAIT, 0, 0)] + read_back(6))
+    assert run(program, list(range(1000, 1040)), threads=4, **W)[100:106] == [
+        1010, 1011, 1012, 1015, 1016, 1017
+    ]
+
+
+def test_tma_uses_lane_zero_registers():
+    program = tma_program([imm(TMA_WAIT, 0, 0)] + read_back(1), lane_offset=True)
+    assert run(program, list(range(1000, 1040)), threads=4, **W)[100] == 1010
+
+
+def test_tma_rules():
+    second = [imm(CONST, 6, 20), ins(TMA_LD, 0, 1, 6), imm(TMA_WAIT, 0, 1)]
+    run(tma_program(second + [imm(CONST, 3, 4), ins(LDS, 4, 3), imm(TMA_WAIT, 0, 0)]), [0] * 40, 4, **W)
+    rejects(tma_program(second + [ins(LDS, 4, 6)]), "before TMA.WAIT")  # WAIT #1 keeps copy 2 pending
+    rejects(tma_program([imm(CONST, 3, 4), ins(LDS, 4, 3)]), "before TMA.WAIT")
+    rejects(tma_program([imm(CONST, 3, 9), ins(STS, 0, 3, 3)]), "before TMA.WAIT")
+    rejects(tma_program([imm(TMA_CFG, 0, 1)]), "TMA.CFG while")
+    rejects(tma_program([]), "RET with")
+    rejects([imm(TMA_CFG, 3, 1), ins(RET)], "TMA.CFG field")
+    rejects([imm(TMA_CFG, 0, 0), imm(TMA_CFG, 1, 3), imm(TMA_CFG, 2, 5), imm(CONST, 1, 0), ins(TMA_LD, 0, 1, 1), ins(RET)], "tile")  # rows = 0
+    rejects([imm(TMA_CFG, 0, 2), imm(TMA_CFG, 1, 3), imm(CONST, 1, 0), ins(TMA_LD, 0, 1, 1), ins(RET)], "TMA.LD before TMA.CFG")
+    rejects(tma_program([imm(CONST, 3, 12), ins(STR, 0, 3, 3)]), "pending TMA.LD source")  # sources are 10-12, 15-17
+    run(tma_program([imm(CONST, 3, 13), ins(STR, 0, 3, 3), imm(TMA_WAIT, 0, 0)]), [0] * 40, 4, **W)
+    run(tma_program([imm(TMA_WAIT, 0, 0), imm(CONST, 3, 12), ins(STR, 0, 3, 3)]), [0] * 40, 4, **W)
+    rejects([imm(TMA_CFG, 0, 8), imm(TMA_CFG, 1, 8), imm(TMA_CFG, 2, 8), imm(CONST, 1, 1), ins(TMA_LD, 0, 1, 1), ins(RET)], "tile")  # 1 + 64 > 64
 
 
 def test_positional_step_limit():
@@ -177,4 +250,7 @@ if __name__ == "__main__":
     test_matmul_2x2_from_rtl_test()
     test_shared_memory()
     test_rejects_undefined_behavior()
+    test_tma_copies_tile()
+    test_tma_uses_lane_zero_registers()
+    test_tma_rules()
     print("golden self-check passed")

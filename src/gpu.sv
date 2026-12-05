@@ -11,7 +11,8 @@ module gpu #(
     parameter PROGRAM_MEM_NUM_CHANNELS = 1,
     parameter NUM_CORES = 2,
     parameter THREADS_PER_BLOCK = 4,
-    parameter SHARED_MEM_ADDR_BITS = 6
+    parameter SHARED_MEM_ADDR_BITS = 6,
+    parameter TMA_SETUP_CYCLES = 0
 ) (
     input wire clk,
     input wire reset,
@@ -49,16 +50,18 @@ module gpu #(
     reg [DATA_MEM_DATA_BITS-1:0] core_block_id [NUM_CORES-1:0];
     reg [$clog2(THREADS_PER_BLOCK):0] core_thread_count [NUM_CORES-1:0];
 
-    // LSU <> Data Memory Controller Channels
+    // LSU and TMA engine port <> Data Memory Controller Channels
+    // Consumers 0..NUM_LSUS-1 are the LSUs, NUM_LSUS.. are the engine ports.
     localparam NUM_LSUS = NUM_CORES * THREADS_PER_BLOCK;
-    reg [NUM_LSUS-1:0] lsu_read_valid;
-    reg [DATA_MEM_ADDR_BITS-1:0] lsu_read_address [NUM_LSUS-1:0];
-    reg [NUM_LSUS-1:0] lsu_read_ready;
-    reg [DATA_MEM_DATA_BITS-1:0] lsu_read_data [NUM_LSUS-1:0];
-    reg [NUM_LSUS-1:0] lsu_write_valid;
-    reg [DATA_MEM_ADDR_BITS-1:0] lsu_write_address [NUM_LSUS-1:0];
-    reg [DATA_MEM_DATA_BITS-1:0] lsu_write_data [NUM_LSUS-1:0];
-    reg [NUM_LSUS-1:0] lsu_write_ready;
+    localparam NUM_CONSUMERS = 2 * NUM_LSUS;
+    reg [NUM_CONSUMERS-1:0] consumer_read_valid;
+    reg [DATA_MEM_ADDR_BITS-1:0] consumer_read_address [NUM_CONSUMERS-1:0];
+    reg [NUM_CONSUMERS-1:0] consumer_read_ready;
+    reg [DATA_MEM_DATA_BITS-1:0] consumer_read_data [NUM_CONSUMERS-1:0];
+    reg [NUM_CONSUMERS-1:0] consumer_write_valid;
+    reg [DATA_MEM_ADDR_BITS-1:0] consumer_write_address [NUM_CONSUMERS-1:0];
+    reg [DATA_MEM_DATA_BITS-1:0] consumer_write_data [NUM_CONSUMERS-1:0];
+    reg [NUM_CONSUMERS-1:0] consumer_write_ready;
 
     // Fetcher <> Program Memory Controller Channels
     localparam NUM_FETCHERS = NUM_CORES;
@@ -81,20 +84,20 @@ module gpu #(
     controller #(
         .ADDR_BITS(DATA_MEM_ADDR_BITS),
         .DATA_BITS(DATA_MEM_DATA_BITS),
-        .NUM_CONSUMERS(NUM_LSUS),
+        .NUM_CONSUMERS(NUM_CONSUMERS),
         .NUM_CHANNELS(DATA_MEM_NUM_CHANNELS)
     ) data_memory_controller (
         .clk(clk),
         .reset(reset),
 
-        .consumer_read_valid(lsu_read_valid),
-        .consumer_read_address(lsu_read_address),
-        .consumer_read_ready(lsu_read_ready),
-        .consumer_read_data(lsu_read_data),
-        .consumer_write_valid(lsu_write_valid),
-        .consumer_write_address(lsu_write_address),
-        .consumer_write_data(lsu_write_data),
-        .consumer_write_ready(lsu_write_ready),
+        .consumer_read_valid(consumer_read_valid),
+        .consumer_read_address(consumer_read_address),
+        .consumer_read_ready(consumer_read_ready),
+        .consumer_read_data(consumer_read_data),
+        .consumer_write_valid(consumer_write_valid),
+        .consumer_write_address(consumer_write_address),
+        .consumer_write_data(consumer_write_data),
+        .consumer_write_ready(consumer_write_ready),
 
         .mem_read_valid(data_mem_read_valid),
         .mem_read_address(data_mem_read_address),
@@ -156,21 +159,35 @@ module gpu #(
             reg [DATA_MEM_ADDR_BITS-1:0] core_lsu_write_address [THREADS_PER_BLOCK-1:0];
             reg [DATA_MEM_DATA_BITS-1:0] core_lsu_write_data [THREADS_PER_BLOCK-1:0];
             reg [THREADS_PER_BLOCK-1:0] core_lsu_write_ready;
+            wire [THREADS_PER_BLOCK-1:0] core_tma_read_valid;
+            wire [DATA_MEM_ADDR_BITS-1:0] core_tma_read_address [THREADS_PER_BLOCK-1:0];
+            reg [THREADS_PER_BLOCK-1:0] core_tma_read_ready;
+            reg [DATA_MEM_DATA_BITS-1:0] core_tma_read_data [THREADS_PER_BLOCK-1:0];
 
             genvar j;
             for (j = 0; j < THREADS_PER_BLOCK; j = j + 1) begin
                 localparam lsu_index = i * THREADS_PER_BLOCK + j;
+                localparam tma_index = NUM_LSUS + lsu_index;
                 always @(posedge clk) begin 
-                    lsu_read_valid[lsu_index] <= core_lsu_read_valid[j];
-                    lsu_read_address[lsu_index] <= core_lsu_read_address[j];
+                    consumer_read_valid[lsu_index] <= core_lsu_read_valid[j];
+                    consumer_read_address[lsu_index] <= core_lsu_read_address[j];
 
-                    lsu_write_valid[lsu_index] <= core_lsu_write_valid[j];
-                    lsu_write_address[lsu_index] <= core_lsu_write_address[j];
-                    lsu_write_data[lsu_index] <= core_lsu_write_data[j];
+                    consumer_write_valid[lsu_index] <= core_lsu_write_valid[j];
+                    consumer_write_address[lsu_index] <= core_lsu_write_address[j];
+                    consumer_write_data[lsu_index] <= core_lsu_write_data[j];
                     
-                    core_lsu_read_ready[j] <= lsu_read_ready[lsu_index];
-                    core_lsu_read_data[j] <= lsu_read_data[lsu_index];
-                    core_lsu_write_ready[j] <= lsu_write_ready[lsu_index];
+                    core_lsu_read_ready[j] <= consumer_read_ready[lsu_index];
+                    core_lsu_read_data[j] <= consumer_read_data[lsu_index];
+                    core_lsu_write_ready[j] <= consumer_write_ready[lsu_index];
+
+                    consumer_read_valid[tma_index] <= core_tma_read_valid[j];
+                    consumer_read_address[tma_index] <= core_tma_read_address[j];
+                    consumer_write_valid[tma_index] <= 0;
+                    consumer_write_address[tma_index] <= 0;
+                    consumer_write_data[tma_index] <= 0;
+
+                    core_tma_read_ready[j] <= consumer_read_ready[tma_index];
+                    core_tma_read_data[j] <= consumer_read_data[tma_index];
                 end
             end
 
@@ -180,7 +197,8 @@ module gpu #(
                 .PROGRAM_MEM_ADDR_BITS(PROGRAM_MEM_ADDR_BITS),
                 .PROGRAM_MEM_DATA_BITS(PROGRAM_MEM_DATA_BITS),
                 .SHARED_MEM_ADDR_BITS(SHARED_MEM_ADDR_BITS),
-                .THREADS_PER_BLOCK(THREADS_PER_BLOCK)
+                .THREADS_PER_BLOCK(THREADS_PER_BLOCK),
+                .TMA_SETUP_CYCLES(TMA_SETUP_CYCLES)
             ) core_instance (
                 .clk(clk),
                 .reset(core_reset[i]),
@@ -201,7 +219,12 @@ module gpu #(
                 .data_mem_write_valid(core_lsu_write_valid),
                 .data_mem_write_address(core_lsu_write_address),
                 .data_mem_write_data(core_lsu_write_data),
-                .data_mem_write_ready(core_lsu_write_ready)
+                .data_mem_write_ready(core_lsu_write_ready),
+
+                .tma_mem_read_valid(core_tma_read_valid),
+                .tma_mem_read_address(core_tma_read_address),
+                .tma_mem_read_ready(core_tma_read_ready),
+                .tma_mem_read_data(core_tma_read_data)
             );
         end
     endgenerate
