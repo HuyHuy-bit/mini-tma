@@ -11,14 +11,16 @@ module scheduler #(
     input wire reset,
     input wire [WARPS_PER_CORE-1:0] warp_start,
     input wire [WARPS_PER_CORE-1:0] warp_reset,
-    
+
     input reg decoded_ret,
 
     // Memory Access State
     input reg [2:0] fetcher_state,
     input wire [WARPS_PER_CORE-1:0] warp_lsu_busy,
+    input wire [WARPS_PER_CORE-1:0] warp_store_busy,
     input wire [WARPS_PER_CORE-1:0] warp_tma_blocked,
     input reg [THREADS_PER_BLOCK-1:0] alu_busy,
+    input wire pre_stall,
     input wire tma_stall,
 
     // Current & Next PC
@@ -44,21 +46,27 @@ module scheduler #(
     wire [2*WARPS_PER_CORE-1:1] runnable;
     wire [WARP_BITS-1:0] first_runnable [2*WARPS_PER_CORE-1:1];
     reg [WARPS_PER_CORE-1:0] parked;
+    reg [WARPS_PER_CORE-1:0] park_in_wait;
     wire units_ready = !(|alu_busy) && !tma_stall;
-    wire active_lsu_busy = warp_lsu_busy[active_warp];
-    // A warp waiting on its loads or on the engine yields; neither leaves it runnable, so the pick is another warp.
-    assign park_active = WARPS_PER_CORE > 1 && core_state == WAIT && !(|alu_busy)
-        && (active_lsu_busy || tma_stall) && runnable[1];
+    wire active_store_busy = warp_store_busy[active_warp];
+
+    // A warp stalled on a scoreboard/LSU hazard in REQUEST or a store/TMA in WAIT yields if another warp is runnable.
+    wire park_request = WARPS_PER_CORE > 1 && core_state == REQUEST && pre_stall && runnable[1];
+    wire park_wait = WARPS_PER_CORE > 1 && core_state == WAIT && !(|alu_busy)
+        && (active_store_busy || tma_stall) && runnable[1];
+    assign park_active = park_request || park_wait;
     assign resuming = parked[active_warp];
     wire [2:0] selected_state = parked[first_runnable[1]] ? DECODE : FETCH;
+
     for (genvar node = 1; node < WARPS_PER_CORE; node++) begin : warp_select
         assign runnable[node] = runnable[2*node] | runnable[2*node+1];
         assign first_runnable[node] = runnable[2*node] ? first_runnable[2*node] : first_runnable[2*node+1];
     end
     for (genvar w = 0; w < WARPS_PER_CORE; w++) begin : warp_context
         wire selected = active_warp == WARP_BITS'(w);
-        assign runnable[WARPS_PER_CORE+w] = warp_start[w] && !warp_done[w] && !warp_lsu_busy[w]
-            && !warp_tma_blocked[w];
+        wire warp_mem_blocked = (parked[w] && park_in_wait[w]) ? warp_store_busy[w] : warp_lsu_busy[w];
+        assign runnable[WARPS_PER_CORE+w] = warp_start[w] && !warp_done[w]
+            && !warp_mem_blocked && !warp_tma_blocked[w];
         assign first_runnable[WARPS_PER_CORE+w] = WARP_BITS'(w);
 
         always @(posedge clk) begin
@@ -66,10 +74,14 @@ module scheduler #(
                 warp_pc[w] <= 0;
                 warp_done[w] <= 0;
                 parked[w] <= 0;
+                park_in_wait[w] <= 0;
             end else if (selected && park_active) begin
                 parked[w] <= 1;
-            end else if (selected && core_state == UPDATE) begin
+                park_in_wait[w] <= (core_state == WAIT);
+            end else if (selected && core_state == DECODE) begin
                 parked[w] <= 0;
+                park_in_wait[w] <= 0;
+            end else if (selected && core_state == UPDATE) begin
                 if (decoded_ret) begin
                     warp_done[w] <= 1;
                 end else begin
@@ -79,11 +91,11 @@ module scheduler #(
         end
     end
 
-    always @(posedge clk) begin 
+    always @(posedge clk) begin
         if (reset) begin
             active_warp <= 0;
             core_state <= IDLE;
-        end else begin 
+        end else begin
             case (core_state)
                 IDLE, DONE: begin
                     if (runnable[1]) begin
@@ -91,30 +103,34 @@ module scheduler #(
                         core_state <= selected_state;
                     end
                 end
-                FETCH: begin 
-                    if (fetcher_state == 3'b010) begin 
+                FETCH: begin
+                    if (fetcher_state == 3'b010) begin
                         core_state <= DECODE;
                     end
                 end
                 DECODE: begin
-                    // Parked LSUs hold the completed transaction until UPDATE.
-                    core_state <= resuming ? EXECUTE : REQUEST;
+                    core_state <= (parked[active_warp] && park_in_wait[active_warp]) ? EXECUTE : REQUEST;
                 end
-                REQUEST: begin 
-                    core_state <= WAIT;
-                end
-                WAIT: begin
-                    if (park_active) begin
+                REQUEST: begin
+                    if (park_request) begin
                         active_warp <= first_runnable[1];
                         core_state <= selected_state;
-                    end else if (units_ready && !active_lsu_busy) begin
+                    end else if (!pre_stall) begin
+                        core_state <= WAIT;
+                    end
+                end
+                WAIT: begin
+                    if (park_wait) begin
+                        active_warp <= first_runnable[1];
+                        core_state <= selected_state;
+                    end else if (units_ready && !active_store_busy) begin
                         core_state <= EXECUTE;
                     end
                 end
                 EXECUTE: begin
                     core_state <= UPDATE;
                 end
-                UPDATE: begin 
+                UPDATE: begin
                     core_state <= decoded_ret ? DONE : FETCH;
                 end
             endcase

@@ -9,6 +9,7 @@ module alu #(
     input wire enable,
 
     input reg [2:0] core_state,
+    input wire start_div,
 
     input reg [1:0] decoded_alu_arithmetic_mux,
     input reg decoded_alu_output_mux,
@@ -39,7 +40,7 @@ module alu #(
             alu_out_reg <= 0;
             div_count <= 0;
         end else if (enable) begin
-            if (core_state == 3'b011 && decoded_alu_arithmetic_mux == DIV) begin // REQUEST
+            if (start_div) begin
                 div_count <= DIV_LOAD;
             end else if (div_count == DIV_LOAD) begin
                 quotient <= rs;
@@ -55,7 +56,7 @@ module alu #(
 
             if (core_state == 3'b101) begin // EXECUTE
                 if (decoded_alu_output_mux == 1) begin 
-                    alu_out_reg <= {{(DATA_BITS-3){1'b0}}, (rs - rt > 0), (rs - rt == 0), (rs - rt < 0)};
+                    alu_out_reg <= {{(DATA_BITS-3){1'b0}}, (rs != rt), (rs == rt), 1'b0};
                 end else begin 
                     case (decoded_alu_arithmetic_mux)
                         ADD: begin 

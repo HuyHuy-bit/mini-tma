@@ -36,6 +36,7 @@ def parse(path):
     peak_lanes = Counter()
     lsu = Counter()
     held_by = {}
+    in_request = set()
     stalls = Counter()
     completed = None
     memory = None
@@ -56,14 +57,23 @@ def parse(path):
                 per_core.setdefault(core, Counter())[state] += 1
                 peak_lanes[core] = max(peak_lanes[core], len(lanes))
                 lsu.update(lanes)
+                if state == "REQUEST":
+                    if core in in_request:
+                        stalls["global"] += 1
+                    else:
+                        in_request.add(core)
+                else:
+                    in_request.discard(core)
                 if state == "WAIT":
                     # A second WAIT sample confirms the preceding cycle held the scheduler.
                     if core in held_by:
                         stalls[held_by[core]] += 1
-                    if any(lane in ("REQUESTING", "WAITING") for lane in lanes):
+                    if match[6] == "1":
+                        held_by[core] = "tma"
+                    elif any(lane in ("REQUESTING", "WAITING") for lane in lanes):
                         held_by[core] = "shared" if match[5] == "1" else "global"
                     else:
-                        held_by[core] = "tma" if match[6] == "1" else "divide"
+                        held_by[core] = "divide"
                 else:
                     held_by.pop(core, None)
             elif line.startswith("STATE "):

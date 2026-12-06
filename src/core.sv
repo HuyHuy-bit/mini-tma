@@ -72,25 +72,28 @@ module core #(
     wire [DATA_MEM_DATA_BITS-1:0] rs[THREADS_PER_BLOCK-1:0];
     wire [DATA_MEM_DATA_BITS-1:0] rt[THREADS_PER_BLOCK-1:0];
     wire [THREADS_PER_BLOCK-1:0] lane_lsu_busy [WARPS_PER_CORE-1:0];
+    wire [THREADS_PER_BLOCK-1:0] lane_lsu_active [WARPS_PER_CORE-1:0];
+    wire [THREADS_PER_BLOCK-1:0] lane_load_done [WARPS_PER_CORE-1:0];
     wire [WARPS_PER_CORE-1:0] warp_lsu_busy;
-    for (genvar w = 0; w < WARPS_PER_CORE; w++) begin : memory_status
-        assign warp_lsu_busy[w] = |lane_lsu_busy[w];
-    end
+    wire [WARPS_PER_CORE-1:0] warp_store_busy;
+    wire [WARPS_PER_CORE-1:0] warp_lsu_wb;
+
+    // 1-deep per-warp scoreboard for non-blocking global LDR
+    reg [WARPS_PER_CORE-1:0] pending_load;
+    reg [3:0] pending_rd [WARPS_PER_CORE-1:0];
 
     // Per-lane shared memory ports
     localparam SHARED_OFFSET_BITS = SHARED_MEM_ADDR_BITS - $clog2(WARPS_PER_CORE);
     localparam [SHARED_MEM_ADDR_BITS-1:0] SHARED_OFFSET_MASK =
         {SHARED_MEM_ADDR_BITS{1'b1}} >> $clog2(WARPS_PER_CORE);
-    wire [WARP_BITS-1:0] shared_owner;
-    wire [SHARED_MEM_ADDR_BITS-1:0] shared_base = SHARED_MEM_ADDR_BITS'(shared_owner) << SHARED_OFFSET_BITS;
-    wire [THREADS_PER_BLOCK-1:0] shared_read_valid;
+    wire [SHARED_MEM_ADDR_BITS-1:0] active_shared_base =
+        SHARED_MEM_ADDR_BITS'(active_warp) << SHARED_OFFSET_BITS;
     wire [SHARED_MEM_ADDR_BITS-1:0] shared_read_address [THREADS_PER_BLOCK-1:0];
-    wire [THREADS_PER_BLOCK-1:0] shared_read_ready;
     wire [DATA_MEM_DATA_BITS-1:0] shared_read_data [THREADS_PER_BLOCK-1:0];
+    reg [DATA_MEM_DATA_BITS-1:0] shared_out [THREADS_PER_BLOCK-1:0];
     wire [THREADS_PER_BLOCK-1:0] shared_write_valid;
     wire [SHARED_MEM_ADDR_BITS-1:0] shared_write_address [THREADS_PER_BLOCK-1:0];
     wire [DATA_MEM_DATA_BITS-1:0] shared_write_data [THREADS_PER_BLOCK-1:0];
-    wire [THREADS_PER_BLOCK-1:0] shared_write_ready;
 
     // Each lane's write port is shared by its LSU (priority) and the TMA engine port
     wire [THREADS_PER_BLOCK-1:0] lsu_shared_write_valid;
@@ -104,7 +107,7 @@ module core #(
     wire tma_stall;
     wire [WARPS_PER_CORE-1:0] warp_tma_blocked;
     // A copy lands in the issuing warp's shared partition.
-    wire [SHARED_MEM_ADDR_BITS-1:0] tma_dst = (SHARED_MEM_ADDR_BITS'(active_warp) << SHARED_OFFSET_BITS)
+    wire [SHARED_MEM_ADDR_BITS-1:0] tma_dst = active_shared_base
         | (rt[0][SHARED_MEM_ADDR_BITS-1:0] & SHARED_OFFSET_MASK);
 
     // Decoded Instruction Signals
@@ -129,25 +132,51 @@ module core #(
     reg decoded_tma_ld;
     reg decoded_tma_wait;
 
+    // Scoreboard and global-LSU hazard detection for the active warp
+    wire is_alu = decoded_alu_output_mux || (decoded_reg_write_enable && decoded_reg_input_mux == 2'b00);
+    wire uses_rs = is_alu || decoded_mem_read_enable || decoded_mem_write_enable || decoded_tma_ld;
+    wire uses_rt = is_alu || decoded_mem_write_enable || decoded_tma_ld;
+    wire is_global_ld = decoded_mem_read_enable && !decoded_mem_shared;
+    wire is_global_st = decoded_mem_write_enable && !decoded_mem_shared;
+    wire sync_reg_write = decoded_reg_write_enable && !is_global_ld;
+    wire scoreboard_hazard = pending_load[active_warp] && (
+        (uses_rs && decoded_rs_address == pending_rd[active_warp]) ||
+        (uses_rt && decoded_rt_address == pending_rd[active_warp]) ||
+        (decoded_reg_write_enable && decoded_rd_address == pending_rd[active_warp])
+    );
+    wire pre_stall = scoreboard_hazard || ((is_global_ld || is_global_st || decoded_ret) && warp_lsu_busy[active_warp]);
+    wire request_fire = (core_state == 3'b011) && !pre_stall;
+
+    for (genvar w = 0; w < WARPS_PER_CORE; w++) begin : scoreboard_ctrl
+        wire selected = active_warp == WARP_BITS'(w);
+        assign warp_lsu_busy[w] = (|lane_lsu_busy[w]) || pending_load[w];
+        assign warp_store_busy[w] = !pending_load[w] && (|lane_lsu_active[w]);
+        assign warp_lsu_wb[w] = pending_load[w] && (&lane_load_done[w])
+            && !(selected && core_state == 3'b110 && sync_reg_write);
+
+        always @(posedge clk) begin
+            if (warp_reset[w]) begin
+                pending_load[w] <= 0;
+                pending_rd[w] <= 0;
+            end else if (warp_lsu_wb[w]) begin
+                pending_load[w] <= 0;
+            end else if (selected && request_fire && is_global_ld) begin
+                pending_load[w] <= 1;
+                pending_rd[w] <= decoded_rd_address;
+            end
+        end
+    end
+
     if (WARPS_PER_CORE > 1) begin : warp_switch
         reg [15:0] saved_instruction [WARPS_PER_CORE-1:0];
-        reg [WARP_BITS-1:0] shared_warp;
         always @(posedge clk) begin
-            if (park_active) begin
-                saved_instruction[active_warp] <= fetched_instruction;
-            end
-            // Shared memory acknowledges before another warp can reach REQUEST.
-            if (reset) begin
-                shared_warp <= 0;
-            end else if (core_state == 3'b011 && decoded_mem_shared) begin
-                shared_warp <= active_warp;
+            if (core_state == 3'b010) begin // DECODE
+                saved_instruction[active_warp] <= instruction;
             end
         end
         assign instruction = resuming ? saved_instruction[active_warp] : fetched_instruction;
-        assign shared_owner = shared_warp;
-    end else begin
+    end else begin : no_warp_switch
         assign instruction = fetched_instruction;
-        assign shared_owner = 0;
     end
 
     fetcher #(
@@ -199,18 +228,20 @@ module core #(
         .reset(reset),
         .warp_start(warp_start),
         .warp_reset(warp_reset),
-        .fetcher_state(fetcher_state),
-        .core_state(core_state),
         .decoded_ret(decoded_ret),
+        .fetcher_state(fetcher_state),
         .warp_lsu_busy(warp_lsu_busy),
+        .warp_store_busy(warp_store_busy),
         .warp_tma_blocked(warp_tma_blocked),
         .alu_busy(alu_busy),
+        .pre_stall(pre_stall),
         .tma_stall(tma_stall),
         .warp_pc(warp_pc),
         .warp_next_pc(warp_next_pc),
         .active_warp(active_warp),
         .park_active(park_active),
         .resuming(resuming),
+        .core_state(core_state),
         .warp_done(warp_done)
     );
 
@@ -220,14 +251,11 @@ module core #(
         .NUM_CHANNELS(THREADS_PER_BLOCK)
     ) shared_memory_instance (
         .clk(clk),
-        .mem_read_valid(shared_read_valid),
         .mem_read_address(shared_read_address),
-        .mem_read_ready(shared_read_ready),
         .mem_read_data(shared_read_data),
         .mem_write_valid(shared_write_valid),
         .mem_write_address(shared_write_address),
-        .mem_write_data(shared_write_data),
-        .mem_write_ready(shared_write_ready)
+        .mem_write_data(shared_write_data)
     );
 
     tma #(
@@ -249,7 +277,7 @@ module core #(
         .decoded_rd_address(decoded_rd_address),
         .decoded_immediate(decoded_immediate),
         .rs(rs[0]),
-        .rt(DATA_MEM_DATA_BITS'(tma_dst)),
+        .rt(tma_dst),
         .stall(tma_stall),
         .warp_blocked(warp_tma_blocked),
         .mem_read_valid(tma_mem_read_valid),
@@ -264,31 +292,55 @@ module core #(
 
     genvar i, w;
     generate
+        for (w = 0; w < WARPS_PER_CORE; w = w + 1) begin : warp_pc_gen
+            wire selected = active_warp == WARP_BITS'(w);
+            wire [2:0] warp_state = selected ? core_state : 3'b000;
+            wire last_enabled = (THREADS_PER_BLOCK - 1) < warp_thread_count[w];
+
+            pc #(
+                .PROGRAM_MEM_ADDR_BITS(PROGRAM_MEM_ADDR_BITS)
+            ) pc_instance (
+                .clk(clk),
+                .reset(warp_reset[w]),
+                .enable(last_enabled),
+                .core_state(warp_state),
+                .decoded_nzp(decoded_nzp),
+                .decoded_immediate(decoded_immediate),
+                .decoded_nzp_write_enable(decoded_nzp_write_enable),
+                .decoded_pc_mux(decoded_pc_mux),
+                .alu_nzp(alu_out[THREADS_PER_BLOCK-1][2:0]),
+                .current_pc(warp_pc[w]),
+                .next_pc(warp_next_pc[w])
+            );
+        end
+
         for (i = 0; i < THREADS_PER_BLOCK; i = i + 1) begin : threads
             wire [DATA_MEM_DATA_BITS-1:0] ctx_rs [WARPS_PER_CORE-1:0];
             wire [DATA_MEM_DATA_BITS-1:0] ctx_rt [WARPS_PER_CORE-1:0];
             wire [1:0] ctx_lsu_state [WARPS_PER_CORE-1:0];
-            wire [WARPS_PER_CORE-1:0] ctx_shared_read_valid;
-            wire [SHARED_MEM_ADDR_BITS-1:0] ctx_shared_read_address [WARPS_PER_CORE-1:0];
-            wire [WARPS_PER_CORE-1:0] ctx_shared_write_valid;
-            wire [SHARED_MEM_ADDR_BITS-1:0] ctx_shared_write_address [WARPS_PER_CORE-1:0];
-            wire [DATA_MEM_DATA_BITS-1:0] ctx_shared_write_data [WARPS_PER_CORE-1:0];
+
+            assign shared_read_address[i] = active_shared_base | (rs[i][SHARED_MEM_ADDR_BITS-1:0] & SHARED_OFFSET_MASK);
+            assign lsu_shared_write_valid[i] = (core_state == 3'b101) && (i < thread_count)
+                && decoded_mem_write_enable && decoded_mem_shared;
+            assign lsu_shared_write_address[i] = active_shared_base | (rs[i][SHARED_MEM_ADDR_BITS-1:0] & SHARED_OFFSET_MASK);
+            assign lsu_shared_write_data[i] = rt[i];
 
             assign shared_write_valid[i] = lsu_shared_write_valid[i] | tma_shared_write_valid[i];
             assign shared_write_address[i] = lsu_shared_write_valid[i] ? lsu_shared_write_address[i] : tma_shared_write_address[i];
             assign shared_write_data[i] = lsu_shared_write_valid[i] ? lsu_shared_write_data[i] : tma_shared_write_data[i];
-            assign lsu_shared_write_ready[i] = shared_write_ready[i] & lsu_shared_write_valid[i];
-            assign tma_shared_write_ready[i] = shared_write_ready[i] & ~lsu_shared_write_valid[i];
-
-            // The slot supplies the high shared-address bits, even for a one-word partition.
-            assign shared_read_valid[i] = ctx_shared_read_valid[shared_owner];
-            assign shared_read_address[i] = shared_base | (ctx_shared_read_address[shared_owner] & SHARED_OFFSET_MASK);
-            assign lsu_shared_write_valid[i] = ctx_shared_write_valid[shared_owner];
-            assign lsu_shared_write_address[i] = shared_base | (ctx_shared_write_address[shared_owner] & SHARED_OFFSET_MASK);
-            assign lsu_shared_write_data[i] = ctx_shared_write_data[shared_owner];
+            assign lsu_shared_write_ready[i] = lsu_shared_write_valid[i];
+            assign tma_shared_write_ready[i] = tma_shared_write_valid[i] & ~lsu_shared_write_valid[i];
 
             assign rs[i] = ctx_rs[active_warp];
             assign rt[i] = ctx_rt[active_warp];
+
+            always @(posedge clk) begin
+                if (reset) begin
+                    shared_out[i] <= 0;
+                end else if (core_state == 3'b101 && i < thread_count) begin // EXECUTE
+                    shared_out[i] <= shared_read_data[i];
+                end
+            end
 
             alu #(
                 .DATA_BITS(DATA_MEM_DATA_BITS)
@@ -297,6 +349,7 @@ module core #(
                 .reset(reset),
                 .enable(i < thread_count),
                 .core_state(core_state),
+                .start_div(request_fire && decoded_alu_arithmetic_mux == 2'b11),
                 .decoded_alu_arithmetic_mux(decoded_alu_arithmetic_mux),
                 .decoded_alu_output_mux(decoded_alu_output_mux),
                 .rs(rs[i]),
@@ -308,38 +361,26 @@ module core #(
             for (w = 0; w < WARPS_PER_CORE; w = w + 1) begin : warps
                 localparam k = w * THREADS_PER_BLOCK + i;
                 wire selected = active_warp == WARP_BITS'(w);
-                wire owns_shared = shared_owner == WARP_BITS'(w);
-                assign lane_lsu_busy[w][i] = ctx_lsu_state[w] == 2'b01 || ctx_lsu_state[w] == 2'b10;
                 wire [2:0] warp_state = selected ? core_state : 3'b000;
                 wire enabled = i < warp_thread_count[w];
                 wire [DATA_MEM_DATA_BITS-1:0] lsu_out;
-                wire [7:0] next_pc;
+                wire lsu_clear_done = pending_load[w] ? warp_lsu_wb[w] : (selected && core_state == 3'b110);
 
-                // The last physical lane supplies the next PC for its warp.
-                if (i == THREADS_PER_BLOCK - 1) begin : pc_writeback
-                    assign warp_next_pc[w] = next_pc;
-                end
+                assign lane_load_done[w][i] = (!enabled) || (ctx_lsu_state[w] == 2'b11);
+                assign lane_lsu_busy[w][i] = (ctx_lsu_state[w] != 2'b00)
+                    || data_mem_read_ready[k] || data_mem_write_ready[k];
+                assign lane_lsu_active[w][i] = (ctx_lsu_state[w] == 2'b01) || (ctx_lsu_state[w] == 2'b10);
 
                 lsu #(
                     .ADDR_BITS(DATA_MEM_ADDR_BITS),
-                    .DATA_BITS(DATA_MEM_DATA_BITS),
-                    .SHARED_ADDR_BITS(SHARED_MEM_ADDR_BITS)
+                    .DATA_BITS(DATA_MEM_DATA_BITS)
                 ) lsu_instance (
                     .clk(clk),
                     .reset(warp_reset[w]),
                     .enable(enabled),
-                    .core_state(warp_state),
-                    .decoded_mem_read_enable(decoded_mem_read_enable),
-                    .decoded_mem_write_enable(decoded_mem_write_enable),
-                    .decoded_mem_shared(decoded_mem_shared),
-                    .shared_read_valid(ctx_shared_read_valid[w]),
-                    .shared_read_address(ctx_shared_read_address[w]),
-                    .shared_read_ready(owns_shared & shared_read_ready[i]),
-                    .shared_read_data(shared_read_data[i]),
-                    .shared_write_valid(ctx_shared_write_valid[w]),
-                    .shared_write_address(ctx_shared_write_address[w]),
-                    .shared_write_data(ctx_shared_write_data[w]),
-                    .shared_write_ready(owns_shared & lsu_shared_write_ready[i]),
+                    .start_read(selected && request_fire && is_global_ld),
+                    .start_write(selected && request_fire && is_global_st),
+                    .clear_done(lsu_clear_done),
                     .mem_read_valid(data_mem_read_valid[k]),
                     .mem_read_address(data_mem_read_address[k]),
                     .mem_read_ready(data_mem_read_ready[k]),
@@ -364,33 +405,19 @@ module core #(
                     .enable(enabled),
                     .block_id(warp_block_id[w]),
                     .core_state(warp_state),
-                    .decoded_reg_write_enable(decoded_reg_write_enable),
+                    .decoded_reg_write_enable(sync_reg_write),
                     .decoded_reg_input_mux(decoded_reg_input_mux),
                     .decoded_rd_address(decoded_rd_address),
                     .decoded_rs_address(decoded_rs_address),
                     .decoded_rt_address(decoded_rt_address),
                     .decoded_immediate(decoded_immediate),
+                    .lsu_wb_valid(warp_lsu_wb[w]),
+                    .lsu_wb_rd(pending_rd[w]),
                     .alu_out(alu_out[i]),
+                    .shared_out(shared_out[i]),
                     .lsu_out(lsu_out),
                     .rs(ctx_rs[w]),
                     .rt(ctx_rt[w])
-                );
-
-                pc #(
-                    .DATA_MEM_DATA_BITS(DATA_MEM_DATA_BITS),
-                    .PROGRAM_MEM_ADDR_BITS(PROGRAM_MEM_ADDR_BITS)
-                ) pc_instance (
-                    .clk(clk),
-                    .reset(warp_reset[w]),
-                    .enable(enabled),
-                    .core_state(warp_state),
-                    .decoded_nzp(decoded_nzp),
-                    .decoded_immediate(decoded_immediate),
-                    .decoded_nzp_write_enable(decoded_nzp_write_enable),
-                    .decoded_pc_mux(decoded_pc_mux),
-                    .alu_out(alu_out[i]),
-                    .current_pc(warp_pc[w]),
-                    .next_pc(next_pc)
                 );
             end
         end

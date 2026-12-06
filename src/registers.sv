@@ -24,7 +24,12 @@ module registers #(
     input reg [1:0] decoded_reg_input_mux,
     input reg [7:0] decoded_immediate,
 
+    // Async Global Load Writeback
+    input wire lsu_wb_valid,
+    input wire [3:0] lsu_wb_rd,
+
     input reg [DATA_BITS-1:0] alu_out,
+    input reg [DATA_BITS-1:0] shared_out,
     input reg [DATA_BITS-1:0] lsu_out,
 
     output reg [DATA_BITS-1:0] rs,
@@ -40,44 +45,28 @@ module registers #(
         if (reset) begin
             rs <= 0;
             rt <= 0;
-            registers[0] <= 8'b0;
-            registers[1] <= 8'b0;
-            registers[2] <= 8'b0;
-            registers[3] <= 8'b0;
-            registers[4] <= 8'b0;
-            registers[5] <= 8'b0;
-            registers[6] <= 8'b0;
-            registers[7] <= 8'b0;
-            registers[8] <= 8'b0;
-            registers[9] <= 8'b0;
-            registers[10] <= 8'b0;
-            registers[11] <= 8'b0;
-            registers[12] <= 8'b0;
-            registers[13] <= 8'b0;              // %blockIdx
+            for (int r = 0; r < 14; r = r + 1) begin
+                registers[r] <= {DATA_BITS{1'b0}};
+            end
             registers[14] <= THREADS_PER_BLOCK; // %blockDim
             registers[15] <= THREAD_ID;         // %threadIdx
-        end else if (enable) begin 
+        end else if (enable) begin
             registers[13] <= block_id;
-            
+
             if (core_state == 3'b011) begin // REQUEST
                 rs <= registers[decoded_rs_address];
                 rt <= registers[decoded_rt_address];
             end
 
-            if (core_state == 3'b110) begin // UPDATE
-                if (decoded_reg_write_enable && decoded_rd_address < 13) begin
-                    case (decoded_reg_input_mux)
-                        ARITHMETIC: begin 
-                            registers[decoded_rd_address] <= alu_out;
-                        end
-                        MEMORY: begin 
-                            registers[decoded_rd_address] <= lsu_out;
-                        end
-                        CONSTANT: begin 
-                            registers[decoded_rd_address] <= decoded_immediate;
-                        end
-                    endcase
-                end
+            if (core_state == 3'b110 && decoded_reg_write_enable && decoded_rd_address < 13) begin // UPDATE
+                case (decoded_reg_input_mux)
+                    ARITHMETIC: registers[decoded_rd_address] <= alu_out;
+                    MEMORY: registers[decoded_rd_address] <= shared_out;
+                    CONSTANT: registers[decoded_rd_address] <= {{(DATA_BITS-8){1'b0}}, decoded_immediate};
+                    default: ;
+                endcase
+            end else if (lsu_wb_valid && lsu_wb_rd < 13) begin
+                registers[lsu_wb_rd] <= lsu_out;
             end
         end
     end

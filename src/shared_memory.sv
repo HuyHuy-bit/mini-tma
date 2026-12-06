@@ -9,20 +9,14 @@ module shared_memory #(
 ) (
     input wire clk,
 
-    input reg [NUM_CHANNELS-1:0] mem_read_valid,
     input reg [ADDR_BITS-1:0] mem_read_address [NUM_CHANNELS-1:0],
-    output wire [NUM_CHANNELS-1:0] mem_read_ready,
     output wire [DATA_BITS-1:0] mem_read_data [NUM_CHANNELS-1:0],
     input reg [NUM_CHANNELS-1:0] mem_write_valid,
     input reg [ADDR_BITS-1:0] mem_write_address [NUM_CHANNELS-1:0],
-    input reg [DATA_BITS-1:0] mem_write_data [NUM_CHANNELS-1:0],
-    output wire [NUM_CHANNELS-1:0] mem_write_ready
+    input reg [DATA_BITS-1:0] mem_write_data [NUM_CHANNELS-1:0]
 );
     // Each block must initialize the words it reads.
     reg [DATA_BITS-1:0] words [(1 << ADDR_BITS)-1:0];
-
-    assign mem_read_ready = mem_read_valid;
-    assign mem_write_ready = mem_write_valid;
 
     genvar ch;
     generate

@@ -68,6 +68,12 @@ def format_instruction(instruction: str) -> str:
         return f"LDS {rd}, {rs}"
     elif opcode == "1011":
         return f"STS {rs}, {rt}"
+    elif opcode == "1100":
+        return f"TMA.CFG #{int(instruction[4:8], 2)}, {imm}"
+    elif opcode == "1101":
+        return f"TMA.LD {rs}, {rt}"
+    elif opcode == "1110":
+        return f"TMA.WAIT {imm}"
     elif opcode == "1111":
         return "RET"
     return "UNKNOWN"

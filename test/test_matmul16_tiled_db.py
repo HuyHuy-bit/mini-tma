@@ -7,13 +7,56 @@ from .helpers.setup import run_kernel
 N, T = 16, 4
 
 
+def _k_step(k, buffer_base, is_last_k, skip_prefix=None, skip_done=False):
+    # Compute one k-substep (4 columns) from buffer_base while prefetching 1 word of the next B tile.
+    # LDR R8, R0 overlaps ADD R0, CONST, LDS before MUL consumes R8; LDR R11, R1 overlaps the other 3 columns.
+    b = buffer_base + 4 * k
+    ld_guard = f"        BRz {skip_prefix}_LD{k}\n" if skip_prefix else ""
+    ld_label = f"    {skip_prefix}_LD{k}:\n" if skip_prefix else ""
+    st_guard = f"        BRz {'DONE' if skip_done else f'{skip_prefix}_ST{k}'}\n" if skip_prefix else ""
+    st_label = "" if (not skip_prefix or skip_done) else f"    {skip_prefix}_ST{k}:\n"
+    pb_step = "ADD R1, R1, R12" if is_last_k else "ADD R1, R1, R3"
+    if not is_last_k:
+        p2_step = "        ADD R2, R2, R3"
+    elif buffer_base == 0:
+        p2_step = "        CONST R9, #19\n        SUB R2, R2, R9                 ; 16 + 4r + 3 - 19 = 4r: buffer 0"
+    else:
+        p2_step = "        CONST R9, #13\n        ADD R2, R2, R9                 ; 4r + 3 + 13 = 16 + 4r: buffer 1"
+
+    return f"""
+        LDR R8, R0
+        ADD R0, R0, R3
+        CONST R9, #{b}
+        LDS R10, R9
+        MUL R10, R8, R10
+{ld_guard}        LDR R11, R1
+        {pb_step}
+{ld_label}        ADD R4, R4, R10
+        CONST R9, #{b + 1}
+        LDS R10, R9
+        MUL R10, R8, R10
+        ADD R5, R5, R10
+        CONST R9, #{b + 2}
+        LDS R10, R9
+        MUL R10, R8, R10
+        ADD R6, R6, R10
+        CONST R9, #{b + 3}
+        LDS R10, R9
+        MUL R10, R8, R10
+        ADD R7, R7, R10
+{st_guard}        STS R2, R11
+{p2_step}
+{st_label}"""
+
+
 @cocotb.test()
 async def test_matmul16_tiled_db(dut):
-    # Kernel C: kernel B with software double buffering, the k-loop unrolled by 2 as in kernel E.
-    # Tile 0 is copied with B's block. Each later tile goes through R11 and R12 two words at a
-    # time: loaded before two k-steps on the other buffer, stored to shared after them. LDR blocks
-    # the core, so the early loads hide no latency here. BRz guards skip the nonexistent tile 4.
-    program = assemble("""
+    # Kernel C: kernel B with software double buffering over shared 0-15 and 16-31 (k-loop unrolled by 2).
+    # Tile 0 is copied with B's block. Each later tile prefetches 1 word per k-substep into R11 via
+    # non-blocking LDR across the remaining 3 multiply-adds before STS commits it. BRz guards skip tile 4.
+    half0 = "".join(_k_step(k, 0, k == 3) for k in range(4))
+    half1 = "".join(_k_step(k, 16, k == 3, skip_prefix="S1", skip_done=(k == 3)) for k in range(4))
+    program = assemble(f"""
         CONST R3, #1
         CONST R8, #4
         CONST R12, #16
@@ -28,7 +71,7 @@ async def test_matmul16_tiled_db(dut):
         ADD R1, R1, R9
         MUL R9, R12, R12
         ADD R1, R1, R9                 ; pB = &B[r][4 * tile_col], B starts at 256
-        CONST R11, #61                 ; tile 0's copy only; R11 and R12 stage words in the loop
+        CONST R11, #61                 ; tile 0's copy stride; R11 stages prefetches in the loop
         CONST R4, #0                   ; acc[0..3]
         CONST R5, #0
         CONST R6, #0
@@ -50,214 +93,15 @@ async def test_matmul16_tiled_db(dut):
         LDR R8, R1
         STS R9, R8
         ADD R1, R1, R11                ; 3 + 61 = 64 words: down 4 rows of B
-        ADD R2, R2, R12                ; 16 + 4r; from here R2 walks the copy destination
+        ADD R2, R2, R12                ; 16 + 4r: buffer 1
+        CONST R12, #61                 ; loop row-stride advance for pB
+        CMP R12, R3                    ; Z=0 for iter 0
 
     LOOP:
-        CMP R12, R3                    ; R12 is 16 on entry, 1 on the back edge: Z = last iteration
-
-        ; Buffer 0 holds tile 2i; tile 2i+1 goes to buffer 1, words 0-1 staged across k = 0-1
-        LDR R11, R1
-        ADD R1, R1, R3
-        LDR R12, R1
-        ADD R1, R1, R3
-
-        ; Four unrolled k from buffer 0: acc[c] += A[row][k0 + k] * Bs[k][c], at shared 4k + c
-        LDR R8, R0
-        ADD R0, R0, R3
-        CONST R9, #0
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R4, R4, R10
-        CONST R9, #1
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R5, R5, R10
-        CONST R9, #2
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R6, R6, R10
-        CONST R9, #3
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R7, R7, R10
-
-        LDR R8, R0
-        ADD R0, R0, R3
-        CONST R9, #4
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R4, R4, R10
-        CONST R9, #5
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R5, R5, R10
-        CONST R9, #6
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R6, R6, R10
-        CONST R9, #7
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R7, R7, R10
-
-        STS R2, R11
-        ADD R2, R2, R3
-        STS R2, R12
-        ADD R2, R2, R3
-        LDR R11, R1                    ; words 2-3 staged across k = 2-3
-        ADD R1, R1, R3
-        LDR R12, R1
-        CONST R9, #61
-        ADD R1, R1, R9
-
-        LDR R8, R0
-        ADD R0, R0, R3
-        CONST R9, #8
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R4, R4, R10
-        CONST R9, #9
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R5, R5, R10
-        CONST R9, #10
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R6, R6, R10
-        CONST R9, #11
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R7, R7, R10
-
-        LDR R8, R0
-        ADD R0, R0, R3
-        CONST R9, #12
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R4, R4, R10
-        CONST R9, #13
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R5, R5, R10
-        CONST R9, #14
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R6, R6, R10
-        CONST R9, #15
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R7, R7, R10
-
-        STS R2, R11
-        ADD R2, R2, R3
-        STS R2, R12
-        CONST R9, #19
-        SUB R2, R2, R9                 ; 16 + 4r + 3 - 19 = 4r: buffer 0
-
-        ; Same from buffer 1, staging tile 2i+2 into buffer 0
-        BRz SKIP1                      ; last iteration: there is no tile 4
-        LDR R11, R1
-        ADD R1, R1, R3
-        LDR R12, R1
-        ADD R1, R1, R3
-    SKIP1:
-
-        LDR R8, R0
-        ADD R0, R0, R3
-        CONST R9, #16
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R4, R4, R10
-        CONST R9, #17
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R5, R5, R10
-        CONST R9, #18
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R6, R6, R10
-        CONST R9, #19
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R7, R7, R10
-
-        LDR R8, R0
-        ADD R0, R0, R3
-        CONST R9, #20
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R4, R4, R10
-        CONST R9, #21
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R5, R5, R10
-        CONST R9, #22
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R6, R6, R10
-        CONST R9, #23
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R7, R7, R10
-
-        BRz SKIP2
-        STS R2, R11
-        ADD R2, R2, R3
-        STS R2, R12
-        ADD R2, R2, R3
-        LDR R11, R1
-        ADD R1, R1, R3
-        LDR R12, R1
-        CONST R9, #61
-        ADD R1, R1, R9
-    SKIP2:
-
-        LDR R8, R0
-        ADD R0, R0, R3
-        CONST R9, #24
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R4, R4, R10
-        CONST R9, #25
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R5, R5, R10
-        CONST R9, #26
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R6, R6, R10
-        CONST R9, #27
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R7, R7, R10
-
-        LDR R8, R0
-        ADD R0, R0, R3
-        CONST R9, #28
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R4, R4, R10
-        CONST R9, #29
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R5, R5, R10
-        CONST R9, #30
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R6, R6, R10
-        CONST R9, #31
-        LDS R10, R9
-        MUL R10, R8, R10
-        ADD R7, R7, R10
-
-        BRz DONE
-        STS R2, R11
-        ADD R2, R2, R3
-        STS R2, R12
-        CONST R9, #13
-        ADD R2, R2, R9                 ; 4r + 3 + 13 = 16 + 4r: buffer 1
-        CONST R12, #1
-        BRn LOOP                       ; flags from the CMP at LOOP
+{half0}
+{half1}
+        CMP R3, R3                     ; Z=1 for iter 1 so BRz guards skip tile 4
+        BR LOOP
     DONE:
 
         ; pB ends at 512 + 16r + 4 * tile_col, so &C[row][4 * tile_col] = pB + 64 * tile_row

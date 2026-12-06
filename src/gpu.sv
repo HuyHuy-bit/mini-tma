@@ -53,16 +53,16 @@ module gpu #(
     wire [NUM_SLOTS-1:0][$clog2(THREADS_PER_BLOCK):0] slot_thread_count;
 
     // LSU and TMA engine port <> Data Memory Controller Channels
-    // Consumers 0..NUM_LSUS-1 are the LSUs (one per core, warp and lane), NUM_LSUS.. are the engine ports.
+    // Consumers 0..NUM_LSUS-1 are the LSUs (one per core, warp and lane), NUM_LSUS.. are read-only engine ports.
     localparam NUM_LSUS = NUM_SLOTS * THREADS_PER_BLOCK;
     localparam NUM_CONSUMERS = NUM_LSUS + NUM_CORES * THREADS_PER_BLOCK;
-    reg [NUM_CONSUMERS-1:0] consumer_read_valid;
-    reg [DATA_MEM_ADDR_BITS-1:0] consumer_read_address [NUM_CONSUMERS-1:0];
+    wire [NUM_CONSUMERS-1:0] consumer_read_valid;
+    wire [DATA_MEM_ADDR_BITS-1:0] consumer_read_address [NUM_CONSUMERS-1:0];
     reg [NUM_CONSUMERS-1:0] consumer_read_ready;
     reg [DATA_MEM_DATA_BITS-1:0] consumer_read_data [NUM_CONSUMERS-1:0];
-    reg [NUM_CONSUMERS-1:0] consumer_write_valid;
-    reg [DATA_MEM_ADDR_BITS-1:0] consumer_write_address [NUM_CONSUMERS-1:0];
-    reg [DATA_MEM_DATA_BITS-1:0] consumer_write_data [NUM_CONSUMERS-1:0];
+    wire [NUM_CONSUMERS-1:0] consumer_write_valid;
+    wire [DATA_MEM_ADDR_BITS-1:0] consumer_write_address [NUM_CONSUMERS-1:0];
+    wire [DATA_MEM_DATA_BITS-1:0] consumer_write_data [NUM_CONSUMERS-1:0];
     reg [NUM_CONSUMERS-1:0] consumer_write_ready;
 
     // Fetcher <> Program Memory Controller Channels
@@ -71,7 +71,9 @@ module gpu #(
     reg [PROGRAM_MEM_ADDR_BITS-1:0] fetcher_read_address [NUM_FETCHERS-1:0];
     reg [NUM_FETCHERS-1:0] fetcher_read_ready;
     reg [PROGRAM_MEM_DATA_BITS-1:0] fetcher_read_data [NUM_FETCHERS-1:0];
-    
+    wire [PROGRAM_MEM_ADDR_BITS-1:0] unused_prog_write_addr [NUM_FETCHERS-1:0] = '{default: '0};
+    wire [PROGRAM_MEM_DATA_BITS-1:0] unused_prog_write_data [NUM_FETCHERS-1:0] = '{default: '0};
+
     dcr #(
         .DATA_BITS(DATA_MEM_DATA_BITS)
     ) dcr_instance (
@@ -125,11 +127,19 @@ module gpu #(
         .consumer_read_address(fetcher_read_address),
         .consumer_read_ready(fetcher_read_ready),
         .consumer_read_data(fetcher_read_data),
+        .consumer_write_valid({NUM_FETCHERS{1'b0}}),
+        .consumer_write_address(unused_prog_write_addr),
+        .consumer_write_data(unused_prog_write_data),
+        .consumer_write_ready(),
 
         .mem_read_valid(program_mem_read_valid),
         .mem_read_address(program_mem_read_address),
         .mem_read_ready(program_mem_read_ready),
-        .mem_read_data(program_mem_read_data)
+        .mem_read_data(program_mem_read_data),
+        .mem_write_valid(),
+        .mem_write_address(),
+        .mem_write_data(),
+        .mem_write_ready({PROGRAM_MEM_NUM_CHANNELS{1'b0}})
     );
 
     dispatch #(
@@ -170,15 +180,25 @@ module gpu #(
             reg [DATA_MEM_DATA_BITS-1:0] core_tma_read_data [THREADS_PER_BLOCK-1:0];
 
             genvar k;
-            for (k = 0; k < CONTEXTS; k = k + 1) begin
+            for (k = 0; k < CONTEXTS; k = k + 1) begin : lsu_bridge
                 localparam lsu_index = i * CONTEXTS + k;
-                always @(posedge clk) begin
-                    consumer_read_valid[lsu_index] <= core_lsu_read_valid[k];
-                    consumer_read_address[lsu_index] <= core_lsu_read_address[k];
+                reg lsu_read_valid_reg, lsu_write_valid_reg;
+                reg [DATA_MEM_ADDR_BITS-1:0] lsu_read_address_reg, lsu_write_address_reg;
+                reg [DATA_MEM_DATA_BITS-1:0] lsu_write_data_reg;
 
-                    consumer_write_valid[lsu_index] <= core_lsu_write_valid[k];
-                    consumer_write_address[lsu_index] <= core_lsu_write_address[k];
-                    consumer_write_data[lsu_index] <= core_lsu_write_data[k];
+                assign consumer_read_valid[lsu_index] = lsu_read_valid_reg;
+                assign consumer_read_address[lsu_index] = lsu_read_address_reg;
+                assign consumer_write_valid[lsu_index] = lsu_write_valid_reg;
+                assign consumer_write_address[lsu_index] = lsu_write_address_reg;
+                assign consumer_write_data[lsu_index] = lsu_write_data_reg;
+
+                always @(posedge clk) begin
+                    lsu_read_valid_reg <= core_lsu_read_valid[k];
+                    lsu_read_address_reg <= core_lsu_read_address[k];
+
+                    lsu_write_valid_reg <= core_lsu_write_valid[k];
+                    lsu_write_address_reg <= core_lsu_write_address[k];
+                    lsu_write_data_reg <= core_lsu_write_data[k];
 
                     core_lsu_read_ready[k] <= consumer_read_ready[lsu_index];
                     core_lsu_read_data[k] <= consumer_read_data[lsu_index];
@@ -187,14 +207,20 @@ module gpu #(
             end
 
             genvar j;
-            for (j = 0; j < THREADS_PER_BLOCK; j = j + 1) begin
+            for (j = 0; j < THREADS_PER_BLOCK; j = j + 1) begin : tma_bridge
                 localparam tma_index = NUM_LSUS + i * THREADS_PER_BLOCK + j;
+                reg tma_read_valid_reg;
+                reg [DATA_MEM_ADDR_BITS-1:0] tma_read_address_reg;
+
+                assign consumer_read_valid[tma_index] = tma_read_valid_reg;
+                assign consumer_read_address[tma_index] = tma_read_address_reg;
+                assign consumer_write_valid[tma_index] = 1'b0;
+                assign consumer_write_address[tma_index] = {DATA_MEM_ADDR_BITS{1'b0}};
+                assign consumer_write_data[tma_index] = {DATA_MEM_DATA_BITS{1'b0}};
+
                 always @(posedge clk) begin
-                    consumer_read_valid[tma_index] <= core_tma_read_valid[j];
-                    consumer_read_address[tma_index] <= core_tma_read_address[j];
-                    consumer_write_valid[tma_index] <= 0;
-                    consumer_write_address[tma_index] <= 0;
-                    consumer_write_data[tma_index] <= 0;
+                    tma_read_valid_reg <= core_tma_read_valid[j];
+                    tma_read_address_reg <= core_tma_read_address[j];
 
                     core_tma_read_ready[j] <= consumer_read_ready[tma_index];
                     core_tma_read_data[j] <= consumer_read_data[tma_index];
@@ -217,7 +243,7 @@ module gpu #(
                 .warp_done(slot_done[FIRST_SLOT +: WARPS_PER_CORE]),
                 .warp_block_id(slot_block_id[FIRST_SLOT +: WARPS_PER_CORE]),
                 .warp_thread_count(slot_thread_count[FIRST_SLOT +: WARPS_PER_CORE]),
-                
+
                 .program_mem_read_valid(fetcher_read_valid[i]),
                 .program_mem_read_address(fetcher_read_address[i]),
                 .program_mem_read_ready(fetcher_read_ready[i]),

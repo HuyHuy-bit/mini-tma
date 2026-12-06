@@ -26,7 +26,7 @@ module tma #(
     input wire [3:0] decoded_rd_address,
     input wire [7:0] decoded_immediate,
     input wire [DATA_BITS-1:0] rs,
-    input wire [DATA_BITS-1:0] rt,
+    input wire [SHARED_ADDR_BITS-1:0] rt,
     output wire stall,
     output wire [WARPS-1:0] warp_blocked,   // stalled on the engine, so the scheduler must not resume it
 
@@ -73,7 +73,7 @@ module tma #(
 
     // CFG and RET also wait for the warp's copies: a new descriptor would reshape a queued copy, and a block
     // that exits with reads outstanding leaves stale data in the controller for the next block in its slot.
-    assign stall = (decoded_tma_ld && own == 2) || (decoded_tma_wait && own > decoded_immediate)
+    assign stall = (decoded_tma_ld && own == 2) || (decoded_tma_wait && 8'(own) > decoded_immediate)
         || ((decoded_tma_cfg || decoded_ret) && own != 0);
 
     if (WARPS > 1) begin : yield
@@ -142,7 +142,7 @@ module tma #(
 
             if (push) begin
                 fifo_base[tail] <= rs;
-                fifo_dst[tail] <= rt[SHARED_ADDR_BITS-1:0];
+                fifo_dst[tail] <= rt;
                 fifo_owner[tail] <= warp;
             end
             count <= count + push - pop;
@@ -162,7 +162,7 @@ module tma #(
                 dst_ptr <= dst_ptr + 1;
                 if (col == cols[owner] - 8'd1) begin
                     col <= 0;
-                    row_ptr <= row_ptr + stride[owner];
+                    row_ptr <= row_ptr + ADDR_BITS'(stride[owner]);
                     rows_left <= rows_left - 1;
                 end else begin
                     col <= col + 1;
@@ -184,7 +184,7 @@ module tma #(
                 end
                 if (issue && pick[i]) begin
                     mem_read_valid[i] <= 1;
-                    mem_read_address[i] <= row_ptr + col;
+                    mem_read_address[i] <= row_ptr + ADDR_BITS'(col);
                     shared_write_address[i] <= dst_ptr;
                 end
             end

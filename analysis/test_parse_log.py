@@ -63,6 +63,22 @@ def test_tma_stall():
     assert r["tma_stall_fraction"] == 2 / 8 and r["divide_stall_fraction"] == 0
     assert r["global_stall_fraction"] == 2 / 8
     assert check(LOG)["tma_stall_fraction"] == 0  # records without tma= still parse
+    # tma=1 in WAIT still classifies as TMA stall even when a background non-blocking load is WAITING
+    bg = check(re.sub(r"(core=0 state=WAIT lsu=\S+ shared=0)", r"\1 tma=1", LOG))
+    assert bg["tma_stall_fraction"] == 2 / 8 and bg["global_stall_fraction"] == 0
+
+
+def test_request_stall():
+    req_log = """\
+STATE cycle=0 core=0 state=DECODE lsu=IDLE shared=0 tma=0
+STATE cycle=1 core=0 state=REQUEST lsu=WAITING shared=0 tma=0
+STATE cycle=2 core=0 state=REQUEST lsu=DONE shared=0 tma=0
+STATE cycle=3 core=0 state=REQUEST lsu=IDLE shared=0 tma=0
+STATE cycle=4 core=0 state=WAIT lsu=IDLE shared=0 tma=0
+Completed in 5 cycles
+"""
+    r = check(req_log)
+    assert r["global_stall_fraction"] == 2 / 5
 
 
 def test_unfinished_wait():
@@ -95,6 +111,7 @@ if __name__ == "__main__":
     test_legacy_trace()
     test_shared_stall()
     test_tma_stall()
+    test_request_stall()
     test_unfinished_wait()
     test_rejects_bad_logs()
     print("parse_log self-check passed")
