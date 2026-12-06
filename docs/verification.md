@@ -16,8 +16,10 @@ Tests pass assembly source to `assemble(source)`, which returns 16-bit instructi
 | `test_matmul16` | 256 | 512–767 | A × B, computed in the test | 87,592 |
 | `test_shared` | 16 | 16–31 | Each block's inputs in reverse lane order | 340 |
 | `test_matmul16_tiled` | 64 | 512–767 | The same A × B as `test_matmul16` | 38,736 |
+| `test_matmul16_tiled_db` | 64 | 512–767 | The same A × B as `test_matmul16` | 39,088 |
 | `test_matmul16_coarse` | 64 | 512–767 | The same A × B as `test_matmul16` | 34,760 |
 | `test_matmul16_tma` | 64 | 512–767 | The same A × B as `test_matmul16` | 35,575 |
+| `test_matmul16_tma_db` | 64 | 512–767 | The same A × B as `test_matmul16` | 34,240 |
 | `test_tma` | 8 | 64–119, 128–183 | Copies, a queue-full stall, and shared-write collisions, per block | 1,562 |
 
 ## Memory timing
@@ -149,27 +151,50 @@ The [tiled 16 × 16 test](../test/test_matmul16_tiled.py) runs the same inputs a
 
 The [coarsened control](../test/test_matmul16_coarse.py) keeps the tiled kernel's thread mapping, unrolling, and loop control, but reads every operand from global memory. It runs 5,312 instructions and issues 5,376 data requests. The tiled kernel runs 6,336 and issues 2,304, and the naive kernel runs 14,272 and issues 8,448.
 
-| Setting | `test_matmul16` | `test_matmul16_coarse` | `test_matmul16_tiled` | `test_matmul16_tma` |
-| --- | ---: | ---: | ---: | ---: |
-| default | 87,592 | 34,760 | 38,736 | 35,575 |
-| `MEM_LATENCY=8` | 95,057 | 39,489 | 41,417 | 38,545 |
-| `MEM_BW=0.5` | 94,984 | 39,464 | 40,752 | 36,050 |
-| `MEM_LATENCY=8 MEM_BW=0.25` | 107,729 | 47,553 | 44,873 | 40,008 |
-| `MEM_LATENCY=32 MEM_BW=0.25` | 135,268 | 64,533 | 51,499 | 47,233 |
+| Setting | `test_matmul16` | `test_matmul16_coarse` | `test_matmul16_tiled` | `test_matmul16_tiled_db` | `test_matmul16_tma` | `test_matmul16_tma_db` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| default | 87,592 | 34,760 | 38,736 | 39,088 | 35,575 | 34,240 |
+| `MEM_LATENCY=8` | 95,057 | 39,489 | 41,417 | 41,721 | 38,545 | 35,787 |
+| `MEM_BW=0.5` | 94,984 | 39,464 | 40,752 | 41,104 | 36,050 | 34,190 |
+| `MEM_LATENCY=8 MEM_BW=0.25` | 107,729 | 47,553 | 44,873 | 45,177 | 40,008 | 37,377 |
+| `MEM_LATENCY=32 MEM_BW=0.25` | 135,268 | 64,533 | 51,499 | 52,254 | 47,233 | 43,133 |
 
-Values are cycles. Computing four outputs per thread accounts for the drop from the naive kernel. Copying B tiles into shared memory costs the tiled kernel 1,024 instructions more than the control. It overtakes the control only once memory is slow enough for the 3,072 avoided requests to pay off, in the last two settings.
+Values are cycles, with `TMA_SETUP_CYCLES=0` for the two engine kernels. Computing four outputs per thread accounts for the drop from the naive kernel. Copying B tiles into shared memory costs the tiled kernel 1,024 instructions more than the control. It overtakes the control only once memory is slow enough for the 3,072 avoided requests to pay off, in the last two settings.
+
+Kernel C ([`test_matmul16_tiled_db`](../test/test_matmul16_tiled_db.py)) is the tiled kernel with software double buffering. The k-loop is unrolled by 2 and alternates between two B tiles in shared memory (words 0–15 and 16–31). Before each pair of k-steps it loads two words of the next tile into registers, and it stores them to the idle buffer after the pair; `BRz` guards skip the nonexistent tile 4. It runs 6,400 instructions, 64 more than the tiled kernel, and issues the same request count (2,304). Its k-step is the tiled kernel's, byte for byte, so that C against the tiled kernel isolates the copy restructuring; rewriting the k-step would save 3 instructions per block (397 against 400, counted by hand; that variant was not built). The scheduler's WAIT state holds the core until every lane's LSU is done ([`scheduler.sv`](../src/scheduler.sv)) and each core runs one block at a time, so by design software cannot overlap memory with compute on this core at any `THREADS_PER_BLOCK`. That is a design argument, not a measurement: only `THREADS_PER_BLOCK=4` was run, and C at 4 is consistent with it. C is slower than the tiled kernel at every setting, by 352 cycles at default, 304 at `MEM_LATENCY=8`, 352 at `MEM_BW=0.5`, 304 at `MEM_LATENCY=8 MEM_BW=0.25`, and 755 at `MEM_LATENCY=32 MEM_BW=0.25`. Per-instruction cost is not measured, so no split of these differences between the 64 extra instructions and other causes is claimed.
 
 Kernel D ([`test_matmul16_tma`](../test/test_matmul16_tma.py)) is the tiled kernel with its 15-instruction copy block replaced by `TMA.LD`, `TMA.WAIT #0`, and the `ADD` that steps down B. Three `TMA.CFG` instructions before the loop describe a 4 × 4 tile with a row stride of 16. It runs 5,616 instructions, 720 fewer than the tiled kernel, and issues the same 2,304 data requests. Each `TMA.LD` is followed at once by `TMA.WAIT #0`, so no copy overlaps computation: D's gain over the tiled kernel comes from the removed instructions, not from hidden memory latency. At every setting it beats the tiled kernel. It beats the coarsened control except at default, where it takes 35,575 cycles against 34,760. The engine stalls the core 3.3% of core time at default and 12.8% at `MEM_LATENCY=32 MEM_BW=0.25`.
 
-Sweeping `TMA_SETUP_CYCLES` adds a fixed delay per copy (cycles):
+Kernel E ([`test_matmul16_tma_db`](../test/test_matmul16_tma_db.py)) is kernel D with double buffering over the same two buffers. Each iteration queues the next tile's `TMA.LD` into the idle buffer, then `TMA.WAIT #1` waits only for the older copy, so the copy of the next tile can run while the core computes on the current one. Tile 0's copy is the only one with no earlier compute to overlap. It runs 5,536 instructions, 80 fewer than D, and issues the same 2,304 data requests. With no setup delay it is faster than D at every setting, by 1,335 cycles at default, 2,758 at `MEM_LATENCY=8`, 1,860 at `MEM_BW=0.5`, 2,631 at `MEM_LATENCY=8 MEM_BW=0.25`, and 4,100 at `MEM_LATENCY=32 MEM_BW=0.25`. It beats the tiled kernel and the coarsened control at every setting too, by 520 cycles over the control at default and 21,400 at `MEM_LATENCY=32 MEM_BW=0.25`. The engine stalls the core 0.4% of core time at default and 3.9% at `MEM_LATENCY=32 MEM_BW=0.25`, against 3.3% and 12.8% for D.
 
-| `TMA_SETUP_CYCLES` | default | `MEM_LATENCY=32 MEM_BW=0.25` |
-| ---: | ---: | ---: |
-| 0 | 35,575 | 47,233 |
-| 32 | 36,622 | 48,645 |
-| 64 | 37,646 | 49,669 |
-| 128 | 39,694 | 51,717 |
-| 170 | 41,038 | 53,061 |
-| tiled kernel | 38,736 | 51,499 |
+E's overlap is inferred from the setup slope and the stall share; no counter observes it directly. D pays 32 cycles per added setup cycle from a setup of 32 upward, because every copy is waited on at once. E's measured slope (below) is not constant and never reaches 32: its largest segment is 15.430 at default and 14.125 at `MEM_LATENCY=32 MEM_BW=0.25`. The stall shares compare directly: at default E's TMA stall is 0.4% of 68,480 core-cycles against D's 3.3% of 71,150, so E removes about 88% of D's TMA stall; at `MEM_LATENCY=32 MEM_BW=0.25` it is 3.9% of 86,266 against 12.8% of 94,466, about 72%. The default figure is consistent with tile 0's copy being partly hidden behind the three instructions issued before the first `TMA.WAIT #1`; that is inferred, not observed.
 
-Each added cycle of delay costs exactly 32 cycles in both columns, so the crossover is the per-copy overhead budget of a kernel that never overlaps a copy, not a property of the engine. Kernel D still beats the tiled kernel at a delay of 98 (38,734 against 38,736 cycles) and loses at 99 (38,766); at `MEM_LATENCY=32 MEM_BW=0.25` it wins at 121 (51,493 against 51,499) and loses at 122 (51,525).
+Sweeping `TMA_SETUP_CYCLES` adds a fixed delay per copy (cycles). L32 BW0.25 is `MEM_LATENCY=32 MEM_BW=0.25`:
+
+| `TMA_SETUP_CYCLES` | D, default | D, L32 BW0.25 | E, default | E, L32 BW0.25 |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 35,575 | 47,233 | 34,240 | 43,133 |
+| 32 | 36,622 | 48,645 | 34,424 | 43,198 |
+| 64 | 37,646 | 49,669 | 34,664 | 43,650 |
+| 128 | 39,694 | 51,717 | 35,176 | 44,199 |
+| 170 | 41,038 | 53,061 | 35,520 | 44,651 |
+| 256 | 43,790 | 55,813 | 36,216 | 45,037 |
+| 512 | 51,982 | 64,005 | 38,248 | 47,172 |
+| 1024 | 68,366 | 80,389 | 46,148 | 54,314 |
+| tiled kernel | 38,736 | 51,499 | 38,736 | 51,499 |
+
+E's cycles per added setup cycle between consecutive points, from the table (segment slopes; no line is fitted):
+
+| Setup interval | E, default | E, L32 BW0.25 |
+| --- | ---: | ---: |
+| 0 to 32 | 5.750 | 2.031 |
+| 32 to 64 | 7.500 | 14.125 |
+| 64 to 128 | 8.000 | 8.578 |
+| 128 to 170 | 8.190 | 10.762 |
+| 170 to 256 | 8.093 | 4.488 |
+| 256 to 512 | 7.938 | 8.340 |
+| 512 to 1024 | 15.430 | 13.949 |
+
+For D, every interval from 32 to 1,024 costs exactly 32 cycles per added setup cycle in both columns. The step from 0 to 32 is 1,047 cycles at default and 1,412 at L32 BW0.25, not 32 × 32; it was not investigated. So D's crossover is the per-copy overhead budget of a kernel that never overlaps a copy, not a property of the engine. D still beats the tiled kernel at a delay of 98 (38,734 against 38,736 cycles) and loses at 99 (38,766); at L32 BW0.25 it wins at 121 (51,493 against 51,499) and loses at 122 (51,525).
+
+E's crossover against the tiled kernel is a bisection boundary: an adjacent win/lose pair, with every probed point above it losing. At default, E wins at 572 (38,728 against 38,736), ties at 573 (38,736, which does not beat the tiled kernel), and loses at 574 (38,744); the probes at 576, 640, 768, and 1,024 also lose. At L32 BW0.25 it wins at 923 (51,380 against 51,499) and loses at 924 (51,556); the probes at 928, 960, and 1,024 also lose. E's cycles are not smooth in setup (176 cycles from 923 to 924, against 51 from 922 to 923), so setups that were not run, such as 925–927, are untested. At a delay of 170, E is still ahead of the tiled kernel in both columns (35,520 against 38,736, and 44,651 against 51,499).

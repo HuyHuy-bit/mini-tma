@@ -2,7 +2,7 @@
 
 This repository uses a small SIMD GPU to study which data-loading jobs are worth dedicated hardware. It will compare software-managed loads with a mini-TMA, an asynchronous tile-copy engine modeled on NVIDIA's Tensor Memory Accelerator, in cycles and synthesized area. The GPU design and original diagrams come from [Adam Majmudar’s tiny-gpu](https://github.com/adam-maj/tiny-gpu).
 
-**Status:** the baseline runs matrix addition and 2 × 2 and 16 × 16 matrix multiplication on two four-lane cores with 16-bit data and addresses. Each core also has a 64-word shared memory. Every run is checked against a Python reference model, and its per-cycle trace is summarized. The mini-TMA engine and a kernel that uses it (kernel D) are built; see [architecture](docs/architecture.md) and [verification](docs/verification.md).
+**Status:** the baseline runs matrix addition and 2 × 2 and 16 × 16 matrix multiplication on two four-lane cores with 16-bit data and addresses. Each core also has a 64-word shared memory. Every run is checked against a Python reference model, and its per-cycle trace is summarized. The mini-TMA engine, a kernel that uses it (kernel D), and two double-buffered kernels, one in software (C) and one with the engine (E), are built; see [architecture](docs/architecture.md) and [verification](docs/verification.md).
 
 <img src="docs/images/gpu.png" alt="Upstream tiny-gpu overview: device control register, dispatcher, four compute cores, a cache, and program and data memory controllers" width="420">
 
@@ -19,7 +19,7 @@ python -m pip install cocotb==1.9.2
 make test
 ```
 
-Use `make test_matadd`, `make test_matmul`, `make test_div`, `make test_matmul16`, `make test_shared`, `make test_matmul16_tiled`, `make test_matmul16_coarse`, `make test_tma`, or `make test_matmul16_tma` to run one kernel, or `make unit_tma` to test the TMA engine alone. Each target checks its output values and final data memory and prints cycle counts from that run’s trace.
+Use `make test_matadd`, `make test_matmul`, `make test_div`, `make test_matmul16`, `make test_shared`, `make test_matmul16_tiled`, `make test_matmul16_tiled_db`, `make test_matmul16_coarse`, `make test_tma`, `make test_matmul16_tma`, or `make test_matmul16_tma_db` to run one kernel, or `make unit_tma` to test the TMA engine alone. Each target checks its output values and final data memory and prints cycle counts from that run’s trace.
 
 - [Architecture and ISA](docs/architecture.md) covers the memory interfaces, instruction stages, register map, and branch limitations.
 - [Kernel verification](docs/verification.md) includes the assembly listings, expected results, memory latency and bandwidth settings, and how to interpret a trace.
