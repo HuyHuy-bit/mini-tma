@@ -45,26 +45,27 @@ module lsu #(
 );
     localparam IDLE = 2'b00, REQUESTING = 2'b01, WAITING = 2'b10, DONE = 2'b11;
 
-    // Decode stays stable until the request completes.
+    // Latched at REQUEST so a waiting request survives the decoder moving on
     reg read_valid, write_valid;
+    reg is_write, is_shared;
     localparam REQUEST_ADDR_BITS = (ADDR_BITS > SHARED_ADDR_BITS) ? ADDR_BITS : SHARED_ADDR_BITS;
     reg [REQUEST_ADDR_BITS-1:0] address;
     reg [DATA_BITS-1:0] write_data;
 
-    assign mem_read_valid = read_valid && !decoded_mem_shared;
-    assign mem_write_valid = write_valid && !decoded_mem_shared;
+    assign mem_read_valid = read_valid && !is_shared;
+    assign mem_write_valid = write_valid && !is_shared;
     assign mem_read_address = address[ADDR_BITS-1:0];
     assign mem_write_address = address[ADDR_BITS-1:0];
     assign mem_write_data = write_data;
-    assign shared_read_valid = read_valid && decoded_mem_shared;
-    assign shared_write_valid = write_valid && decoded_mem_shared;
+    assign shared_read_valid = read_valid && is_shared;
+    assign shared_write_valid = write_valid && is_shared;
     assign shared_read_address = address[SHARED_ADDR_BITS-1:0];
     assign shared_write_address = address[SHARED_ADDR_BITS-1:0];
     assign shared_write_data = write_data;
 
-    wire read_ready = decoded_mem_shared ? shared_read_ready : mem_read_ready;
-    wire [DATA_BITS-1:0] read_data = decoded_mem_shared ? shared_read_data : mem_read_data;
-    wire write_ready = decoded_mem_shared ? shared_write_ready : mem_write_ready;
+    wire read_ready = is_shared ? shared_read_ready : mem_read_ready;
+    wire [DATA_BITS-1:0] read_data = is_shared ? shared_read_data : mem_read_data;
+    wire write_ready = is_shared ? shared_write_ready : mem_write_ready;
 
     always @(posedge clk) begin
         if (reset) begin
@@ -74,22 +75,35 @@ module lsu #(
             write_valid <= 0;
             address <= 0;
             write_data <= 0;
+            is_write <= 0;
+            is_shared <= 0;
         end else if (enable) begin
-            if (decoded_mem_read_enable) begin
                 case (lsu_state)
                     IDLE: begin
-                        if (core_state == 3'b011) begin // REQUEST
+                        if (core_state == 3'b011 && (decoded_mem_read_enable || decoded_mem_write_enable)) begin // REQUEST
                             lsu_state <= REQUESTING;
+                            is_write <= decoded_mem_write_enable;
+                            is_shared <= decoded_mem_shared;
                         end
                     end
                     REQUESTING: begin
-                        read_valid <= 1;
                         address <= rs;
+                        if(is_write) begin
+                            write_valid <= 1'b1;
+                            write_data <= rt;
+                        end else begin
+                            read_valid <= 1;
+                        end
                         lsu_state <= WAITING;
                     end
                     WAITING: begin
-                        if (read_ready) begin
-                            read_valid <= 0;
+                        if(is_write) begin
+                        if (write_ready) begin
+                            write_valid <= 1'b0;
+                            lsu_state <= DONE;
+                        end
+                        end else if (read_ready) begin
+                            read_valid <= 1'b0;
                             lsu_out <= read_data;
                             lsu_state <= DONE;
                         end
@@ -100,34 +114,6 @@ module lsu #(
                         end
                     end
                 endcase
-            end
-
-            if (decoded_mem_write_enable) begin
-                case (lsu_state)
-                    IDLE: begin
-                        if (core_state == 3'b011) begin // REQUEST
-                            lsu_state <= REQUESTING;
-                        end
-                    end
-                    REQUESTING: begin
-                        write_valid <= 1;
-                        address <= rs;
-                        write_data <= rt;
-                        lsu_state <= WAITING;
-                    end
-                    WAITING: begin
-                        if (write_ready) begin
-                            write_valid <= 0;
-                            lsu_state <= DONE;
-                        end
-                    end
-                    DONE: begin
-                        if (core_state == 3'b110) begin // UPDATE
-                            lsu_state <= IDLE;
-                        end
-                    end
-                endcase
-            end
         end
     end
 endmodule

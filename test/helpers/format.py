@@ -112,7 +112,7 @@ def format_cycle(dut, cycle_id: int, thread_id: Optional[int] = None):
             key=lambda t: int(t.i.value),
         )
         state = format_core_state(str(instance.core_state.value))
-        lsu_states = [format_lsu_state(str(t.lsu_instance.lsu_state.value)) for t in threads]
+        lsu_states = [format_lsu_state(str(t.warps[0].lsu_instance.lsu_state.value)) for t in threads]
         logger.info(
             f"STATE cycle={cycle_id} core={core_id} state={state} lsu={','.join(lsu_states)} "
             f"shared={int(instance.decoded_mem_shared.value)} "
@@ -125,7 +125,7 @@ def format_cycle(dut, cycle_id: int, thread_id: Optional[int] = None):
             if thread_id is not None and thread_id != idx:
                 continue
 
-            registers = thread.register_instance
+            registers = thread.warps[0].register_instance
             logger.debug(f"\n+-------- Thread {idx} --------+")
             logger.debug("PC:", int(instance.current_pc.value))
             logger.debug("Instruction:", format_instruction(str(instance.instruction.value)))
@@ -141,7 +141,7 @@ def format_cycle(dut, cycle_id: int, thread_id: Optional[int] = None):
             if source == 0:
                 logger.debug("ALU Out:", int(thread.alu_instance.alu_out.value))
             elif source == 1:
-                logger.debug("LSU Out:", int(thread.lsu_instance.lsu_out.value))
+                logger.debug("LSU Out:", int(thread.warps[0].lsu_instance.lsu_out.value))
             elif source == 2:
                 logger.debug("Constant:", int(instance.decoded_immediate.value))
 

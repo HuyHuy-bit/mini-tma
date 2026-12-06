@@ -12,7 +12,8 @@ module gpu #(
     parameter NUM_CORES = 2,
     parameter THREADS_PER_BLOCK = 4,
     parameter SHARED_MEM_ADDR_BITS = 6,
-    parameter TMA_SETUP_CYCLES = 0
+    parameter TMA_SETUP_CYCLES = 0,
+    parameter WARPS_PER_CORE = 1
 ) (
     input wire clk,
     input wire reset,
@@ -51,9 +52,9 @@ module gpu #(
     reg [$clog2(THREADS_PER_BLOCK):0] core_thread_count [NUM_CORES-1:0];
 
     // LSU and TMA engine port <> Data Memory Controller Channels
-    // Consumers 0..NUM_LSUS-1 are the LSUs, NUM_LSUS.. are the engine ports.
-    localparam NUM_LSUS = NUM_CORES * THREADS_PER_BLOCK;
-    localparam NUM_CONSUMERS = 2 * NUM_LSUS;
+    // Consumers 0..NUM_LSUS-1 are the LSUs (one per core, warp and lane), NUM_LSUS.. are the engine ports.
+    localparam NUM_LSUS = NUM_CORES * WARPS_PER_CORE * THREADS_PER_BLOCK;
+    localparam NUM_CONSUMERS = NUM_LSUS + NUM_CORES * THREADS_PER_BLOCK;
     reg [NUM_CONSUMERS-1:0] consumer_read_valid;
     reg [DATA_MEM_ADDR_BITS-1:0] consumer_read_address [NUM_CONSUMERS-1:0];
     reg [NUM_CONSUMERS-1:0] consumer_read_ready;
@@ -131,6 +132,7 @@ module gpu #(
     );
 
     dispatch #(
+        .WARPS_PER_CORE(WARPS_PER_CORE),
         .NUM_CORES(NUM_CORES),
         .THREADS_PER_BLOCK(THREADS_PER_BLOCK),
         .DATA_BITS(DATA_MEM_DATA_BITS)
@@ -150,36 +152,42 @@ module gpu #(
     genvar i;
     generate
         for (i = 0; i < NUM_CORES; i = i + 1) begin : cores
-            // Per-core arrays bridge the lane ports to the flattened controller bus.
-            reg [THREADS_PER_BLOCK-1:0] core_lsu_read_valid;
-            reg [DATA_MEM_ADDR_BITS-1:0] core_lsu_read_address [THREADS_PER_BLOCK-1:0];
-            reg [THREADS_PER_BLOCK-1:0] core_lsu_read_ready;
-            reg [DATA_MEM_DATA_BITS-1:0] core_lsu_read_data [THREADS_PER_BLOCK-1:0];
-            reg [THREADS_PER_BLOCK-1:0] core_lsu_write_valid;
-            reg [DATA_MEM_ADDR_BITS-1:0] core_lsu_write_address [THREADS_PER_BLOCK-1:0];
-            reg [DATA_MEM_DATA_BITS-1:0] core_lsu_write_data [THREADS_PER_BLOCK-1:0];
-            reg [THREADS_PER_BLOCK-1:0] core_lsu_write_ready;
+            // Per-core arrays bridge the warp-lane and engine ports to the flattened controller bus.
+            localparam CONTEXTS = WARPS_PER_CORE * THREADS_PER_BLOCK;
+            reg [CONTEXTS-1:0] core_lsu_read_valid;
+            reg [DATA_MEM_ADDR_BITS-1:0] core_lsu_read_address [CONTEXTS-1:0];
+            reg [CONTEXTS-1:0] core_lsu_read_ready;
+            reg [DATA_MEM_DATA_BITS-1:0] core_lsu_read_data [CONTEXTS-1:0];
+            reg [CONTEXTS-1:0] core_lsu_write_valid;
+            reg [DATA_MEM_ADDR_BITS-1:0] core_lsu_write_address [CONTEXTS-1:0];
+            reg [DATA_MEM_DATA_BITS-1:0] core_lsu_write_data [CONTEXTS-1:0];
+            reg [CONTEXTS-1:0] core_lsu_write_ready;
             wire [THREADS_PER_BLOCK-1:0] core_tma_read_valid;
             wire [DATA_MEM_ADDR_BITS-1:0] core_tma_read_address [THREADS_PER_BLOCK-1:0];
             reg [THREADS_PER_BLOCK-1:0] core_tma_read_ready;
             reg [DATA_MEM_DATA_BITS-1:0] core_tma_read_data [THREADS_PER_BLOCK-1:0];
 
+            genvar k;
+            for (k = 0; k < CONTEXTS; k = k + 1) begin
+                localparam lsu_index = i * CONTEXTS + k;
+                always @(posedge clk) begin
+                    consumer_read_valid[lsu_index] <= core_lsu_read_valid[k];
+                    consumer_read_address[lsu_index] <= core_lsu_read_address[k];
+
+                    consumer_write_valid[lsu_index] <= core_lsu_write_valid[k];
+                    consumer_write_address[lsu_index] <= core_lsu_write_address[k];
+                    consumer_write_data[lsu_index] <= core_lsu_write_data[k];
+
+                    core_lsu_read_ready[k] <= consumer_read_ready[lsu_index];
+                    core_lsu_read_data[k] <= consumer_read_data[lsu_index];
+                    core_lsu_write_ready[k] <= consumer_write_ready[lsu_index];
+                end
+            end
+
             genvar j;
             for (j = 0; j < THREADS_PER_BLOCK; j = j + 1) begin
-                localparam lsu_index = i * THREADS_PER_BLOCK + j;
-                localparam tma_index = NUM_LSUS + lsu_index;
-                always @(posedge clk) begin 
-                    consumer_read_valid[lsu_index] <= core_lsu_read_valid[j];
-                    consumer_read_address[lsu_index] <= core_lsu_read_address[j];
-
-                    consumer_write_valid[lsu_index] <= core_lsu_write_valid[j];
-                    consumer_write_address[lsu_index] <= core_lsu_write_address[j];
-                    consumer_write_data[lsu_index] <= core_lsu_write_data[j];
-                    
-                    core_lsu_read_ready[j] <= consumer_read_ready[lsu_index];
-                    core_lsu_read_data[j] <= consumer_read_data[lsu_index];
-                    core_lsu_write_ready[j] <= consumer_write_ready[lsu_index];
-
+                localparam tma_index = NUM_LSUS + i * THREADS_PER_BLOCK + j;
+                always @(posedge clk) begin
                     consumer_read_valid[tma_index] <= core_tma_read_valid[j];
                     consumer_read_address[tma_index] <= core_tma_read_address[j];
                     consumer_write_valid[tma_index] <= 0;
@@ -192,6 +200,7 @@ module gpu #(
             end
 
             core #(
+                .WARPS_PER_CORE(WARPS_PER_CORE),
                 .DATA_MEM_ADDR_BITS(DATA_MEM_ADDR_BITS),
                 .DATA_MEM_DATA_BITS(DATA_MEM_DATA_BITS),
                 .PROGRAM_MEM_ADDR_BITS(PROGRAM_MEM_ADDR_BITS),

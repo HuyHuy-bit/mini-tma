@@ -5,7 +5,8 @@
 module dispatch #(
     parameter NUM_CORES = 2,
     parameter THREADS_PER_BLOCK = 4,
-    parameter DATA_BITS = 16
+    parameter DATA_BITS = 16,
+    parameter WARPS_PER_CORE= 1
 ) (
     input wire clk,
     input wire reset,
