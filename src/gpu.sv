@@ -44,16 +44,17 @@ module gpu #(
 );
     wire [DATA_MEM_DATA_BITS-1:0] thread_count;
 
-    // Compute Core State
-    reg [NUM_CORES-1:0] core_start;
-    reg [NUM_CORES-1:0] core_reset;
-    reg [NUM_CORES-1:0] core_done;
-    reg [DATA_MEM_DATA_BITS-1:0] core_block_id [NUM_CORES-1:0];
-    reg [$clog2(THREADS_PER_BLOCK):0] core_thread_count [NUM_CORES-1:0];
+    // Slots are ordered by core, then warp.
+    localparam NUM_SLOTS = NUM_CORES * WARPS_PER_CORE;
+    wire [NUM_SLOTS-1:0] slot_start;
+    wire [NUM_SLOTS-1:0] slot_reset;
+    wire [NUM_SLOTS-1:0] slot_done;
+    wire [NUM_SLOTS-1:0][DATA_MEM_DATA_BITS-1:0] slot_block_id;
+    wire [NUM_SLOTS-1:0][$clog2(THREADS_PER_BLOCK):0] slot_thread_count;
 
     // LSU and TMA engine port <> Data Memory Controller Channels
     // Consumers 0..NUM_LSUS-1 are the LSUs (one per core, warp and lane), NUM_LSUS.. are the engine ports.
-    localparam NUM_LSUS = NUM_CORES * WARPS_PER_CORE * THREADS_PER_BLOCK;
+    localparam NUM_LSUS = NUM_SLOTS * THREADS_PER_BLOCK;
     localparam NUM_CONSUMERS = NUM_LSUS + NUM_CORES * THREADS_PER_BLOCK;
     reg [NUM_CONSUMERS-1:0] consumer_read_valid;
     reg [DATA_MEM_ADDR_BITS-1:0] consumer_read_address [NUM_CONSUMERS-1:0];
@@ -141,11 +142,11 @@ module gpu #(
         .reset(reset),
         .start(start),
         .thread_count(thread_count),
-        .core_done(core_done),
-        .core_start(core_start),
-        .core_reset(core_reset),
-        .core_block_id(core_block_id),
-        .core_thread_count(core_thread_count),
+        .slot_done(slot_done),
+        .slot_start(slot_start),
+        .slot_reset(slot_reset),
+        .slot_block_id(slot_block_id),
+        .slot_thread_count(slot_thread_count),
         .done(done)
     );
 
@@ -154,6 +155,7 @@ module gpu #(
         for (i = 0; i < NUM_CORES; i = i + 1) begin : cores
             // Per-core arrays bridge the warp-lane and engine ports to the flattened controller bus.
             localparam CONTEXTS = WARPS_PER_CORE * THREADS_PER_BLOCK;
+            localparam FIRST_SLOT = i * WARPS_PER_CORE;
             reg [CONTEXTS-1:0] core_lsu_read_valid;
             reg [DATA_MEM_ADDR_BITS-1:0] core_lsu_read_address [CONTEXTS-1:0];
             reg [CONTEXTS-1:0] core_lsu_read_ready;
@@ -210,11 +212,11 @@ module gpu #(
                 .TMA_SETUP_CYCLES(TMA_SETUP_CYCLES)
             ) core_instance (
                 .clk(clk),
-                .reset(core_reset[i]),
-                .start(core_start[i]),
-                .done(core_done[i]),
-                .block_id(core_block_id[i]),
-                .thread_count(core_thread_count[i]),
+                .warp_reset(slot_reset[FIRST_SLOT +: WARPS_PER_CORE]),
+                .warp_start(slot_start[FIRST_SLOT +: WARPS_PER_CORE]),
+                .warp_done(slot_done[FIRST_SLOT +: WARPS_PER_CORE]),
+                .warp_block_id(slot_block_id[FIRST_SLOT +: WARPS_PER_CORE]),
+                .warp_thread_count(slot_thread_count[FIRST_SLOT +: WARPS_PER_CORE]),
                 
                 .program_mem_read_valid(fetcher_read_valid[i]),
                 .program_mem_read_address(fetcher_read_address[i]),

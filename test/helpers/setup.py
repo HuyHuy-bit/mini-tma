@@ -39,6 +39,8 @@ async def setup(
 
 
 async def run_kernel(dut, program, data, threads, rows, thread_id=None):
+    warps_per_core = int(dut.WARPS_PER_CORE.value)
+    warp_bits = (warps_per_core - 1).bit_length()
     program_memory = Memory(dut, addr_bits=8, data_bits=16, channels=1, name="program")
     bandwidth = os.environ.get("MEM_BW")
     data_memory = Memory(
@@ -57,7 +59,7 @@ async def run_kernel(dut, program, data, threads, rows, thread_id=None):
         threads_per_block=int(dut.THREADS_PER_BLOCK.value),
         data_bits=data_memory.data_bits,
         addr_bits=data_memory.addr_bits,
-        shared_bits=int(dut.SHARED_MEM_ADDR_BITS.value),
+        shared_bits=int(dut.SHARED_MEM_ADDR_BITS.value) - warp_bits,
     )
     await setup(dut, program_memory, program, data_memory, data, threads)
     data_memory.display(rows)

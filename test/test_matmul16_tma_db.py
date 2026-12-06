@@ -1,10 +1,26 @@
 import cocotb
+from cocotb.triggers import ReadOnly, RisingEdge
 
 from kernels.asm import assemble
 
 from .helpers.setup import run_kernel
 
 N, T = 16, 4
+
+
+async def check_tma_handoffs(dut, handoffs):
+    # Every park on an engine stall must hand the core to the other warp on the next cycle.
+    cores = [dut.cores[c].core_instance for c in range(int(dut.NUM_CORES.value))]
+    parked_from = {}
+    while True:
+        await RisingEdge(dut.clk)
+        await ReadOnly()
+        for c, core in enumerate(cores):
+            if c in parked_from:
+                assert int(core.active_warp.value) != parked_from.pop(c), f"core {c}: engine stall did not hand off"
+            if core.park_active.value.is_resolvable and core.park_active.value == 1 and core.tma_stall.value == 1:
+                parked_from[c] = int(core.active_warp.value)
+                handoffs.append(c)
 
 
 @cocotb.test()
@@ -228,7 +244,14 @@ async def test_matmul16_tma_db(dut):
     a = [256 + (r * N + k) % 45 for r in range(N) for k in range(N)]
     b = [(k * 3 + c) % 8 + 1 for k in range(N) for c in range(N)]
     threads = (N // T) ** 2 * T
+    handoffs, monitor = [], None
+    if int(dut.WARPS_PER_CORE.value) == 2:
+        monitor = cocotb.start_soon(check_tma_handoffs(dut, handoffs))
     memory = await run_kernel(dut, program, a + b, threads=threads, rows=N, thread_id=1)
+    if monitor is not None:
+        if monitor.done():
+            monitor.result()  # re-raise the handoff assertion
+        assert handoffs, "no warp ever parked on an engine stall"
     expected = [
         sum(a[r * N + k] * b[k * N + c] for k in range(N)) for r in range(N) for c in range(N)
     ]

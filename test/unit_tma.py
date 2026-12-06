@@ -11,7 +11,7 @@ IDLE, BUSY, RELAY = range(3)
 # Cycles from the LD commit edge to the first port valid at SETUP_CYCLES = 0, measured.
 FIRST_ISSUE = 2
 INPUTS = (
-    "core_state", "decoded_tma_cfg", "decoded_tma_ld", "decoded_tma_wait", "decoded_ret", "decoded_rd_address",
+    "warp", "core_state", "decoded_tma_cfg", "decoded_tma_ld", "decoded_tma_wait", "decoded_ret", "decoded_rd_address",
     "decoded_immediate", "rs", "rt", "mem_read_ready", "mem_read_data", "shared_write_ready",
 )
 

@@ -99,20 +99,24 @@ def format_cycle(dut, cycle_id: int, thread_id: Optional[int] = None):
     logger.debug(
         f"\n================================== Cycle {cycle_id} =================================="
     )
+    block_size = int(dut.THREADS_PER_BLOCK.value)
+    threads_per_core = block_size * int(dut.WARPS_PER_CORE.value)
+    total_threads = int(dut.thread_count.value)
     for core in dut.cores:
         core_id = int(core.i.value)
-        instance = core.core_instance
-        block_size = int(instance.THREADS_PER_BLOCK)
-        if int(dut.thread_count.value) <= core_id * block_size:
+        if total_threads <= core_id * threads_per_core:
             continue
 
+        instance = core.core_instance
+        active = int(instance.active_warp.value)
         enabled = int(instance.thread_count.value)
         threads = sorted(
             (t for t in instance.threads if int(t.i.value) < enabled),
             key=lambda t: int(t.i.value),
         )
         state = format_core_state(str(instance.core_state.value))
-        lsu_states = [format_lsu_state(str(t.warps[0].lsu_instance.lsu_state.value)) for t in threads]
+        warps = [thread.warps[active] for thread in threads]
+        lsu_states = [format_lsu_state(str(warp.lsu_instance.lsu_state.value)) for warp in warps]
         logger.info(
             f"STATE cycle={cycle_id} core={core_id} state={state} lsu={','.join(lsu_states)} "
             f"shared={int(instance.decoded_mem_shared.value)} "
@@ -120,12 +124,12 @@ def format_cycle(dut, cycle_id: int, thread_id: Optional[int] = None):
         )
         logger.debug(f"\n+--------------------- Core {core.i.value} ---------------------+")
 
-        for thread, lsu_state in zip(threads, lsu_states):
-            idx = int(instance.block_id.value) * block_size + int(thread.i.value)
+        for thread, warp, lsu_state in zip(threads, warps, lsu_states):
+            registers = warp.register_instance
+            idx = int(registers.block_id.value) * block_size + int(thread.i.value)
             if thread_id is not None and thread_id != idx:
                 continue
 
-            registers = thread.warps[0].register_instance
             logger.debug(f"\n+-------- Thread {idx} --------+")
             logger.debug("PC:", int(instance.current_pc.value))
             logger.debug("Instruction:", format_instruction(str(instance.instruction.value)))
@@ -141,8 +145,9 @@ def format_cycle(dut, cycle_id: int, thread_id: Optional[int] = None):
             if source == 0:
                 logger.debug("ALU Out:", int(thread.alu_instance.alu_out.value))
             elif source == 1:
-                logger.debug("LSU Out:", int(thread.warps[0].lsu_instance.lsu_out.value))
+                logger.debug("LSU Out:", int(warp.lsu_instance.lsu_out.value))
             elif source == 2:
                 logger.debug("Constant:", int(instance.decoded_immediate.value))
 
-        logger.debug("Core Done:", str(instance.done.value))
+        done = (int(instance.warp_done.value) >> active) & 1
+        logger.debug("Core Done:", str(done))

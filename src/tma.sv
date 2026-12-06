@@ -2,16 +2,22 @@
 `timescale 1ns/1ns
 
 // Copy rows x cols tiles from global to shared memory, handing one word per cycle to the lowest free port.
+// Each warp has its own descriptor and up to 2 copies in a shared in-order queue.
 module tma #(
     parameter ADDR_BITS = 16,
     parameter DATA_BITS = 16,
     parameter SHARED_ADDR_BITS = 6,
     parameter NUM_PORTS = 4,
-    parameter SETUP_CYCLES = 0     // cycles between a copy becoming active and its first word issuing
+    parameter SETUP_CYCLES = 0,    // cycles between a copy becoming active and its first word issuing
+    parameter WARPS = 1,
+    localparam WARP_BITS = (WARPS > 1) ? $clog2(WARPS) : 1,
+    localparam DEPTH = 2 * WARPS,
+    localparam PTR_BITS = $clog2(DEPTH)
 ) (
     input wire clk,
     input wire reset,
 
+    input wire [WARP_BITS-1:0] warp,   // the active warp, which owns the decoded instruction
     input wire [2:0] core_state,
     input wire decoded_tma_cfg,
     input wire decoded_tma_ld,
@@ -22,6 +28,7 @@ module tma #(
     input wire [DATA_BITS-1:0] rs,
     input wire [DATA_BITS-1:0] rt,
     output wire stall,
+    output wire [WARPS-1:0] warp_blocked,   // stalled on the engine, so the scheduler must not resume it
 
     // Global reads, through the registered bridge to the data controller
     output reg [NUM_PORTS-1:0] mem_read_valid,
@@ -35,15 +42,20 @@ module tma #(
     output reg [DATA_BITS-1:0] shared_write_data [NUM_PORTS-1:0],
     input wire [NUM_PORTS-1:0] shared_write_ready
 );
-    localparam EXECUTE = 3'b101;
+    localparam WAIT = 3'b100, EXECUTE = 3'b101;
 
-    reg [7:0] rows, cols, stride;
+    reg [7:0] rows [WARPS-1:0], cols [WARPS-1:0], stride [WARPS-1:0];
 
     // Queued copies; the head entry is the active one.
-    reg [ADDR_BITS-1:0] fifo_base [1:0];
-    reg [SHARED_ADDR_BITS-1:0] fifo_dst [1:0];
-    reg head;
-    reg [1:0] in_flight;
+    reg [ADDR_BITS-1:0] fifo_base [DEPTH-1:0];
+    reg [SHARED_ADDR_BITS-1:0] fifo_dst [DEPTH-1:0];
+    reg [WARP_BITS-1:0] fifo_owner [DEPTH-1:0];
+    reg [PTR_BITS-1:0] head;
+    reg [PTR_BITS:0] count;
+    reg [1:0] in_flight [WARPS-1:0];   // per warp, so a wait counts only its own copies
+    wire [PTR_BITS-1:0] tail = PTR_BITS'(head + count);
+    wire [WARP_BITS-1:0] owner = fifo_owner[head];
+    wire [1:0] own = in_flight[warp];
 
     reg active;
     reg [ADDR_BITS-1:0] row_ptr;
@@ -55,14 +67,36 @@ module tma #(
     wire [NUM_PORTS-1:0] pick = free & -free;
     wire setup_done;
     wire push = core_state == EXECUTE && decoded_tma_ld;
-    wire load = !active && in_flight != 0;
+    wire load = !active && count != 0;
     wire issue = active && setup_done && rows_left != 0 && free != 0;
     wire pop = active && rows_left == 0 && &free;
 
-    // CFG and RET also wait for every copy: a new descriptor would reshape a queued copy, and a block that
-    // exits with reads outstanding leaves stale data in the controller for the next block on this core.
-    assign stall = (decoded_tma_ld && in_flight == 2) || (decoded_tma_wait && in_flight > decoded_immediate)
-        || ((decoded_tma_cfg || decoded_ret) && in_flight != 0);
+    // CFG and RET also wait for the warp's copies: a new descriptor would reshape a queued copy, and a block
+    // that exits with reads outstanding leaves stale data in the controller for the next block in its slot.
+    assign stall = (decoded_tma_ld && own == 2) || (decoded_tma_wait && own > decoded_immediate)
+        || ((decoded_tma_cfg || decoded_ret) && own != 0);
+
+    if (WARPS > 1) begin : yield
+        // A stalled warp may park; it stays blocked until its own count falls to the limit it stalled on.
+        // Only its own TMA.LD raises that count, so once unblocked it can resume straight to EXECUTE.
+        reg [WARPS-1:0] waiting, limit;
+        always @(posedge clk) begin
+            if (reset) begin
+                waiting <= 0;
+            end else if (core_state == WAIT && stall) begin
+                waiting[warp] <= 1;
+                limit[warp] <= decoded_tma_wait ? decoded_immediate[0] : decoded_tma_ld;
+            end else if (core_state == EXECUTE) begin
+                waiting[warp] <= 0;
+            end
+        end
+        for (genvar w = 0; w < WARPS; w++) begin : blocked
+            assign warp_blocked[w] = (warp == WARP_BITS'(w) && core_state == WAIT && stall)
+                || (waiting[w] && in_flight[w] > 2'(limit[w]));
+        end
+    end else begin : no_yield
+        assign warp_blocked = 0;
+    end
 
     generate
         if (SETUP_CYCLES > 0) begin : setup
@@ -82,11 +116,14 @@ module tma #(
 
     always @(posedge clk) begin
         if (reset) begin
-            rows <= 0;
-            cols <= 0;
-            stride <= 0;
+            for (int w = 0; w < WARPS; w++) begin
+                rows[w] <= 0;
+                cols[w] <= 0;
+                stride[w] <= 0;
+                in_flight[w] <= 0;
+            end
             head <= 0;
-            in_flight <= 0;
+            count <= 0;
             active <= 0;
             mem_read_valid <= 0;
             mem_read_address <= '{default: 0};
@@ -96,31 +133,36 @@ module tma #(
         end else begin
             if (core_state == EXECUTE && decoded_tma_cfg) begin
                 case (decoded_rd_address)
-                    4'd0: rows <= decoded_immediate;
-                    4'd1: cols <= decoded_immediate;
-                    4'd2: stride <= decoded_immediate;
+                    4'd0: rows[warp] <= decoded_immediate;
+                    4'd1: cols[warp] <= decoded_immediate;
+                    4'd2: stride[warp] <= decoded_immediate;
                     default: ;
                 endcase
             end
 
             if (push) begin
-                fifo_base[head ^ in_flight[0]] <= rs;
-                fifo_dst[head ^ in_flight[0]] <= rt[SHARED_ADDR_BITS-1:0];
+                fifo_base[tail] <= rs;
+                fifo_dst[tail] <= rt[SHARED_ADDR_BITS-1:0];
+                fifo_owner[tail] <= warp;
             end
-            in_flight <= in_flight + push - pop;
+            count <= count + push - pop;
+            for (int w = 0; w < WARPS; w++) begin
+                in_flight[w] <= in_flight[w] + (push && warp == WARP_BITS'(w)) - (pop && owner == WARP_BITS'(w));
+            end
 
+            // The owner's descriptor stays fixed while its copies are queued, since its CFG stalls.
             if (load) begin
                 active <= 1;
                 row_ptr <= fifo_base[head];
                 dst_ptr <= fifo_dst[head];
                 col <= 0;
-                rows_left <= cols == 0 ? 8'd0 : rows;
+                rows_left <= cols[owner] == 0 ? 8'd0 : rows[owner];
             end
             if (issue) begin
                 dst_ptr <= dst_ptr + 1;
-                if (col == cols - 8'd1) begin
+                if (col == cols[owner] - 8'd1) begin
                     col <= 0;
-                    row_ptr <= row_ptr + stride;
+                    row_ptr <= row_ptr + stride[owner];
                     rows_left <= rows_left - 1;
                 end else begin
                     col <= col + 1;
@@ -128,7 +170,7 @@ module tma #(
             end
             if (pop) begin
                 active <= 0;
-                head <= !head;
+                head <= head + 1'b1;
             end
 
             for (int i = 0; i < NUM_PORTS; i = i + 1) begin
