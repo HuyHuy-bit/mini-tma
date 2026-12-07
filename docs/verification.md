@@ -1,26 +1,27 @@
 # Kernel verification
 
-Run `make test` with the toolchain in the [README](../README.md), or run `make` with one of the targets below. Each test checks its output values and compares the entire final data memory with a timing-independent Python execution of the same program. The 16 × 16 case writes about 30 MB of trace data. [Test harness](../test/helpers/setup.py) · [Golden model](../test/helpers/golden.py)
+Run `make test` with the toolchain in the [README](../README.md), or run `make` with one of the targets below (add `WARPS_PER_CORE=2` to test two resident blocks per core). Each test checks its output values and compares the entire final data memory with a timing-independent Python execution of the same program. The 16 × 16 case writes about 30 MB of trace data. [Test harness](../test/helpers/setup.py) · [Golden model](../test/helpers/golden.py)
 
 The reference executes full blocks in order. Kernels must be independent across blocks. The model rejects divergent branches, conflicting stores by lanes in the same instruction, and shared loads from words the block has not stored. Run its self-check with `python3 test/helpers/test_golden.py`.
 
 Tests pass assembly source to `assemble(source)`, which returns 16-bit instruction words. Labels name the next instruction address, semicolons start comments, and immediates use a `#` prefix. Branch suffixes select n, z, and p in that order. Plain `BR` selects all three flags. The assembler also accepts `TMA.CFG`, `TMA.LD`, and `TMA.WAIT`, which the RTL implements. Run its self-check with `python3 kernels/test_asm.py`. [Assembler](../kernels/asm.py)
 
-`make unit_tma` compiles [the engine](../src/tma.sv) alone and drives it from [a cocotb test](../test/unit_tma.py) against a random-latency memory model and a randomly granting shared-memory port. It checks 4 × 4 and odd-shaped tiles, back-to-back one-row copies that reuse every port, a full queue and `TMA.WAIT #n`, a wait with nothing in flight, and the 2 cycles from `TMA.LD` commit to the first request, plus `TMA_SETUP_CYCLES`. It also checks that `TMA.CFG` and `RET` stall while a copy is in flight, that zero-size copies and the reset descriptor write nothing, that a copy completes only after its last shared write lands, and a `TMA.LD` on the cycle the previous copy completes. Unit tests seed from `RANDOM_SEED` (default 1), and `make test` runs them again at `TMA_SETUP_CYCLES=3`. `make test_tma` runs [a kernel](../test/test_tma.py) on the whole GPU with three queued copies. It checks the golden model's final memory, that the core never reaches EXECUTE while stalled on the engine, that `TMA.LD` stalls on a full queue, and that an LSU wins when its shared write collides with an engine port. A second test runs four blocks on two cores at a fixed 150-cycle latency. Each block exits with a copy it never waited for, and the test checks by hand that the next block on the same core reads its own data, because the golden model rejects this kernel. The collision count is asserted to be at least 1 only when `TMA_SETUP_CYCLES` ≤ 64 and `MEM_LATENCY` ≤ 8, the settings where collisions were observed; at other settings the test checks the priority on any collision and logs the per-core counts. `TMA_SETUP_CYCLES=N make test_*` adds N cycles per copy.
+`make unit_tma` compiles [the engine](../src/tma.sv) alone and drives it from [a cocotb test](../test/unit_tma.py) against a random-latency memory model and a randomly granting shared-memory port. It checks 4 × 4 and odd-shaped tiles, back-to-back one-row copies that reuse every port, a full queue and `TMA.WAIT #n`, a wait with nothing in flight, and the 2 cycles from `TMA.LD` commit to the first request, plus `TMA_SETUP_CYCLES`. It also checks that `TMA.CFG` and `RET` stall while a copy is in flight, that zero-size copies and the reset descriptor write nothing, that a copy completes only after its last shared write lands, and a `TMA.LD` on the cycle the previous copy completes. Unit tests seed from `RANDOM_SEED` (default 1), and `make test` runs them again at `TMA_SETUP_CYCLES=3`. `make test_tma` runs [a kernel](../test/test_tma.py) on the whole GPU with three queued copies, checking the golden model, stall invariants, and LSU priority on shared-write collisions, plus `test_ret_waits_for_copies` across four blocks at 150-cycle latency. `make test_scoreboard` runs [a kernel](../test/test_scoreboard.py) exercising non-blocking `LDR` overlap, RAW/WAW scoreboard stalls, back-to-back `LDR`, `LDR→STR`, and `LDR→RET` at both `WARPS_PER_CORE=1` and `2`. `TMA_SETUP_CYCLES=N make test_*` adds N cycles per copy.
 
-| Target | Threads | Output addresses | Expected values | Baseline cycles |
+| Target | Threads | Output addresses | Expected values | 1-warp cycles |
 | --- | ---: | --- | --- | ---: |
-| `test_matadd` | 8 | 16–23 | 0, 2, 4, 6, 8, 10, 12, 14 | 178 |
-| `test_matmul` | 4 | 8–11 | 7, 10, 15, 22 | 508 |
-| `test_div` | 16 | 32–47 | 16 quotients, including a zero divisor | 338 |
-| `test_matmul16` | 256 | 512–767 | A × B, computed in the test | 87,592 |
-| `test_shared` | 16 | 16–31 | Each block's inputs in reverse lane order | 340 |
-| `test_matmul16_tiled` | 64 | 512–767 | The same A × B as `test_matmul16` | 38,736 |
-| `test_matmul16_tiled_db` | 64 | 512–767 | The same A × B as `test_matmul16` | 39,088 |
-| `test_matmul16_coarse` | 64 | 512–767 | The same A × B as `test_matmul16` | 34,760 |
-| `test_matmul16_tma` | 64 | 512–767 | The same A × B as `test_matmul16` | 35,575 |
-| `test_matmul16_tma_db` | 64 | 512–767 | The same A × B as `test_matmul16` | 34,240 |
-| `test_tma` | 8 | 64–119, 128–183 | Copies, a queue-full stall, and shared-write collisions, per block | 1,562 |
+| `test_matadd` | 8 | 16–23 | 0, 2, 4, 6, 8, 10, 12, 14 | 162 |
+| `test_matmul` | 4 | 8–11 | 7, 10, 15, 22 | 480 |
+| `test_div` | 16 | 32–47 | 16 quotients, including a zero divisor | 306 |
+| `test_matmul16` | 256 | 512–767 | A × B, computed in the test | 79,400 |
+| `test_shared` | 16 | 16–31 | Each block's inputs in reverse lane order | 316 |
+| `test_scoreboard` | 16 | 48–63 | Overlap, RAW, WAW, and structural hazards | 562 |
+| `test_matmul16_tiled` | 64 | 512–767 | The same A × B as `test_matmul16` | 35,408 |
+| `test_matmul16_tiled_db` | 64 | 512–767 | The same A × B as `test_matmul16` | 36,376 |
+| `test_matmul16_coarse` | 64 | 512–767 | The same A × B as `test_matmul16` | 29,640 |
+| `test_matmul16_tma` | 64 | 512–767 | The same A × B as `test_matmul16` | 32,824 |
+| `test_matmul16_tma_db` | 64 | 512–767 | The same A × B as `test_matmul16` | 31,248 |
+| `test_tma` | 8 | 64–119, 128–183 | Copies, a queue-full stall, and shared-write collisions, per block | 1,471 |
 
 ## Memory timing
 
@@ -33,10 +34,10 @@ MEM_LATENCY=8 MEM_BW=0.25 make test
 
 | Setting | `test_matadd` cycles | `test_matmul` cycles |
 | --- | ---: | ---: |
-| default | 178 | 508 |
-| `MEM_LATENCY=8` | 209 | 548 |
-| `MEM_BW=0.5` | 199 | 538 |
-| `MEM_LATENCY=8 MEM_BW=0.25` | 245 | 608 |
+| default | 162 | 480 |
+| `MEM_LATENCY=8` | 193 | 500 |
+| `MEM_BW=0.5` | 175 | 494 |
+| `MEM_LATENCY=8 MEM_BW=0.25` | 219 | 536 |
 
 The timing model is [dram.py](../test/helpers/dram.py). Run `python3 test/helpers/test_dram.py` for its self-check.
 
@@ -44,14 +45,78 @@ The timing model is [dram.py](../test/helpers/dram.py). Run `python3 test/helper
 
 Each target writes its own `test/logs/log_*.txt` and prints a summary. To summarize a saved run, pass its path to `python3 analysis/parse_log.py`. Running the parser without arguments selects the latest trace. Run `python3 analysis/test_parse_log.py` for the parser self-check.
 
-- Each `STATE` record covers one participating core in one cycle, lists LSU states in lane order, and ends with `shared=1` while the core runs `LDS` or `STS` and `tma=1` while it runs `TMA.LD` or `TMA.WAIT`. Matmul limits detailed register dumps to global thread 1. Its summary still includes every enabled lane.
-- A trace without `shared=` counts memory stalls as global, and one without `tma=` counts idle-lane WAIT stalls as divide. `mem_stall_fraction` is the sum of the global and shared memory stall fractions and excludes TMA stall, so the memory stall of `LDR`/`STS` kernels and the `TMA.WAIT` stall of kernel D are reported separately.
-- Instruction count is the number of core DECODE cycles. One instruction can operate on four lanes.
-- A WAIT cycle stalls the core if the next sample is also WAIT. The parser attributes that extra cycle to memory when any LSU was REQUESTING or WAITING, and otherwise to the engine when the record says `tma=1` and to division when it does not. A memory stall counts as shared when the record says `shared=1` and as global otherwise. In the 2 × 2 matmul, 93 WAIT cycles comprise 41 mandatory cycles, 35 global memory stalls (6.9% of 508 core-cycles), and 17 divide stalls (3.3%).
-- LSU busy time is the fraction of logged lane-cycles spent REQUESTING or WAITING. If only one of four lanes waits on memory, the core stalls for that cycle while the other three LSUs are idle.
-- Bus utilization is the number of data requests granted divided by `elapsed cycles × peak requests per cycle`. The peak is the smaller of the bandwidth cap and channel count, or the channel count alone when uncapped. Handshake cycles also count in elapsed time.
+- Each `STATE` record covers one participating core in one cycle, lists the active warp's LSU states in lane order, and ends with `shared=1` while the core runs `LDS` or `STS` and `tma=1` while it runs `TMA.LD` or `TMA.WAIT`. Matmul limits detailed register dumps to global thread 1. Its summary still includes every enabled lane.
+- Instruction count is the number of core `DECODE` cycles. One instruction can operate on four lanes.
+- Repeated consecutive `REQUEST` samples on the same core count as `"global"` memory stalls (scoreboard RAW/WAW hazards or global-LSU structural hazards on `LDR`/`STR`/`RET`).
+- Repeated consecutive `WAIT` samples count as `"tma"` when `tma=1` (even if a background non-blocking `LDR` is still in `WAITING`), else `"shared"` or `"global"` when any lane's LSU is `REQUESTING` or `WAITING` (blocking `STR`), and `"divide"` otherwise. In the 2 × 2 `test_matmul` at default memory (480 cycles, 41 instructions), 65 `WAIT` cycles comprise 41 mandatory cycles, 7 global memory stalls from `STR` (1.5% of 480), and 17 divide stalls (3.5%).
+- LSU busy time is the fraction of logged lane-cycles spent `REQUESTING` or `WAITING`.
+- Bus utilization is the number of data requests granted divided by `elapsed cycles × peak requests per cycle`. The peak is the smaller of the bandwidth cap and channel count, or the channel count alone when uncapped.
 
 ![Example execution trace](images/trace.png)
+
+## 16 × 16 Matmul Results
+
+All kernels compute the same 16 × 16 matrix multiply (`threads = 64` for A′–E, `256` for A). Every tiled and TMA kernel (`B`, `C`, `D`, `E`) issues exactly **2,304** global data requests (`A` issues 8,448; `A′` issues 5,376).
+
+### 1 Warp per Core (`WARPS_PER_CORE=1`, `TMA_SETUP_CYCLES=0`)
+
+| Setting | `test_matmul16` (A) | `test_matmul16_coarse` (A′) | `test_matmul16_tiled` (B) | `test_matmul16_tiled_db` (C) | `test_matmul16_tma` (D) | `test_matmul16_tma_db` (E) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Instructions | 14,272 | 5,312 | 6,336 | 6,512 | 5,616 | 5,536 |
+| default | 79,400 | 29,640 | 35,408 | 36,376 | 32,824 | 31,248 |
+| `MEM_LATENCY=8` | — | 35,654 | 36,485 | 36,829 | 34,253 | 31,874 |
+| `MEM_BW=0.5` | — | 32,936 | 36,400 | 36,792 | 33,132 | 31,396 |
+| `MEM_LATENCY=8 MEM_BW=0.25` | — | 40,775 | 38,345 | 37,585 | 34,731 | 32,418 |
+| `MEM_LATENCY=32 MEM_BW=0.25` | — | 59,925 | 43,791 | 40,618 | 41,266 | 36,787 |
+
+### 2 Warps per Core (`WARPS_PER_CORE=2`, `TMA_SETUP_CYCLES=0`)
+
+| Setting | `test_matmul16` (A) | `test_matmul16_coarse` (A′) | `test_matmul16_tiled` (B) | `test_matmul16_tiled_db` (C) | `test_matmul16_tma` (D) | `test_matmul16_tma_db` (E) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| default | 79,129 | 29,405 | 35,173 | 36,141 | 31,245 | 30,781 |
+| `MEM_LATENCY=32 MEM_BW=0.25` | — | 54,455 | 39,021 | 38,068 | 33,846 | 33,031 |
+
+- **Kernel A′** ([`test_matmul16_coarse`](../test/test_matmul16_coarse.py)) uses B's thread mapping and 4-way unrolling with global-only operands (5,312 instructions, 5,376 requests). At `default` memory it is the fastest kernel (29,640 at 1 warp; 29,405 at 2 warps), because non-blocking `LDR` overlaps address updates and shared-memory staging is pure instruction overhead when DRAM has zero latency and full bandwidth.
+- **Kernel B** ([`test_matmul16_tiled`](../test/test_matmul16_tiled.py)) stages each 4 × 4 B tile into shared words 0–15 using synchronous per-lane `LDR`/`STS` (6,336 instructions, 2,304 requests). It overtakes A′ once memory becomes constrained (`L8 BW0.25` and `L32 BW0.25`).
+- **Kernel C** ([`test_matmul16_tiled_db`](../test/test_matmul16_tiled_db.py)) unrolls the k-loop by 2 over two shared buffers (0–15 and 16–31; 238 program words, 6,512 instructions at 1 warp, 2,304 requests) and exploits the 1-deep scoreboarded `LDR` via one staging register (`R11`): each `k`-substep loads `A[row][k]` (`LDR R8, R0`), lets `ADD`/`CONST`/`LDS` execute before `MUL` consumes `R8`, then issues one non-blocking `LDR R11, R1` for the next B tile across the remaining 14 instructions before `STS R2, R11` commits it; `BRz` guards skip tile 4. At 1 warp, C cuts global memory stall roughly in half relative to B (`8.3% → 3.8%` at `L8 BW0.25`; `19.3% → 10.6%` at `L32 BW0.25`), beating B by 760 and 3,173 cycles — and beating synchronous TMA kernel D at `L32 BW0.25` (40,618 vs. 41,266). At 2 warps `L32 BW0.25`, C still beats B (38,068 vs. 39,021, 2.6% vs. 4.7% global stall), but E widens its lead over C from 9.4% (1 warp) to 13.2% (2 warps) because C remains bound by its 976 extra software copy/address instructions.
+- **Kernel D** ([`test_matmul16_tma`](../test/test_matmul16_tma.py)) replaces B's copy block with `TMA.LD` + `TMA.WAIT #0` + `ADD` (5,616 instructions at 1 warp, 2,304 requests). At 1 warp each `TMA.LD` stalls immediately, so D loses to C at `L32 BW0.25` (41,266 vs. 40,618). With `WARPS_PER_CORE=2`, warp yielding on `TMA.WAIT` hides most of the TMA stall (`15.0% → 0.2%` at `L32 BW0.25`), cutting D's cycles from 41,266 to 33,846 (−18.0%) and overtaking C.
+- **Kernel E** ([`test_matmul16_tma_db`](../test/test_matmul16_tma_db.py)) overlaps the next tile's `TMA.LD` with compute using `TMA.WAIT #1` (5,536 instructions at 1 warp, 2,304 requests). It beats B, C, and D across every setting at both 1 warp and 2 warps (0.5% / 4.8% TMA stall at 1 warp `default` / `L32 BW0.25` vs. D's 3.6% / 15.0%).
+
+### `TMA_SETUP_CYCLES` Sweep and Bisection Boundaries
+
+Sweeping `TMA_SETUP_CYCLES` models a fixed per-copy setup overhead (cycles). L32 denotes `MEM_LATENCY=32 MEM_BW=0.25`:
+
+| `TMA_SETUP_CYCLES` | D (1w def) | E (1w def) | D (1w L32) | E (1w L32) | D (2w def) | E (2w def) | D (2w L32) | E (2w L32) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 32,824 | 31,248 | 41,266 | 36,787 | 31,245 | 30,781 | 33,846 | 33,031 |
+| 32 | 33,828 | 31,480 | 42,290 | 37,486 | 31,245 | 30,781 | 34,080 | 33,120 |
+| 64 | 34,852 | 31,736 | 43,314 | 37,387 | 31,245 | 30,781 | 34,059 | 33,135 |
+| 128 | 36,900 | 32,248 | 45,362 | 37,902 | 31,245 | 30,781 | 34,316 | 33,116 |
+| 170 | 38,244 | 32,584 | 46,706 | 38,207 | 31,245 | 30,781 | 34,373 | 33,038 |
+| 256 | 40,996 | 33,272 | 49,458 | 38,882 | 31,315 | 30,781 | 34,234 | 33,047 |
+| 512 | 49,188 | 35,320 | 57,650 | 40,354 | 32,384 | 31,658 | 35,780 | 34,473 |
+| 1024 | 65,572 | 45,441 | 74,034 | 52,773 | 37,221 | 35,809 | 44,413 | 42,400 |
+| **B (software tiled)** | 35,408 | 35,408 | 43,791 | 43,791 | 35,173 | 35,173 | 39,021 | 39,021 |
+| **C (software DB)** | 36,376 | 36,376 | 40,618 | 40,618 | 36,141 | 36,141 | 38,068 | 38,068 |
+
+Segment slopes (cycles per added setup cycle between consecutive measured points):
+
+| Setup interval | D (1w def) | E (1w def) | D (1w L32) | E (1w L32) | D (2w def) | E (2w def) | D (2w L32) | E (2w L32) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 to 32 | 31.375 | 7.250 | 32.000 | 21.844 | 0.000 | 0.000 | 7.312 | 2.781 |
+| 32 to 64 | 32.000 | 8.000 | 32.000 | −3.094 | 0.000 | 0.000 | −0.656 | 0.469 |
+| 64 to 128 | 32.000 | 8.000 | 32.000 | 8.047 | 0.000 | 0.000 | 4.016 | −0.297 |
+| 128 to 170 | 32.000 | 8.000 | 32.000 | 7.262 | 0.000 | 0.000 | 1.357 | −1.857 |
+| 170 to 256 | 32.000 | 8.000 | 32.000 | 7.849 | 0.814 | 0.000 | −1.616 | 0.105 |
+| 256 to 512 | 32.000 | 8.000 | 32.000 | 5.750 | 4.176 | 3.426 | 6.039 | 5.570 |
+| 512 to 1024 | 32.000 | 19.768 | 32.000 | 24.256 | 9.447 | 8.107 | 16.861 | 15.482 |
+
+Exact bisection boundaries (adjacent win/lose pairs; under `L32 BW0.25`, `E` is slightly non-monotonic with setup due to contention phase shifts, e.g., 544 → 41,528 vs. 576 → 41,099, both losing to C):
+
+- **1 warp, `default`:** D vs. B wins at **81** (35,396) and loses at **82** (35,428); D vs. C wins at **111** (36,356) and loses at **112** (36,388). E vs. B wins at **522** (35,400), ties at **523** (35,408), and loses at **524** (35,416); E vs. C wins at **643** (36,368), ties at **644** (36,376), and loses at **645** (36,384).
+- **1 warp, `MEM_LATENCY=32 MEM_BW=0.25`:** D loses to C at **0** (41,266 vs. 40,618), and wins against B at **78** (43,762) / loses at **79** (43,794). E vs. C wins at **526** (40,478) and loses at **527** (41,286); E vs. B wins at **750** (43,647) and loses at **751** (43,853).
+- **2 warps, `default`:** D vs. B wins at **876** (35,154) and loses at **877** (35,182); D vs. C wins at **910** (36,112) and loses at **911** (36,142). E vs. B wins at **991** (35,167) and loses at **992** (35,187); E vs. C **wins through 1,024** (35,809 vs. 36,141).
+- **2 warps, `MEM_LATENCY=32 MEM_BW=0.25`:** D vs. C wins at **766** (37,125) and loses at **767** (38,140); D vs. B wins at **837** (38,975) and loses at **838** (39,098). E vs. C wins at **884** (38,063) and loses at **885** (38,212); E vs. B wins at **916** (38,866) and loses at **917** (39,068).
 
 ## Kernel listings
 
@@ -145,56 +210,4 @@ The [16 × 16 test](../test/test_matmul16.py) runs the same loop with N = 16 on 
 
 The [divide test](../test/test_div.py) loads one dividend and one divisor per thread and stores the quotient. Its 16 cases cover 65535 / 1, 65535 / 65535, a divisor larger than the dividend, powers of two, and a zero divisor, which returns 65535.
 
-The [shared-memory test](../test/test_shared.py) stores each lane's input in shared words 60–63, then loads them back in reverse lane order. Global words 60–63 are unused, so a shared access that reached data memory would show in the final memory comparison. Its 32 data requests are the 16 `LDR` and 16 `STR`. Every `LDS` and `STS` spends 3 cycles in WAIT, both by default and at `MEM_LATENCY=8 MEM_BW=0.25`, while each global access spends at least 8.
-
-The [tiled 16 × 16 test](../test/test_matmul16_tiled.py) runs the same inputs as `test_matmul16`. Each 4-lane block computes one 4 × 4 tile of C. In each of four k-steps, every lane copies one row of a 4 × 4 B tile into shared memory, then accumulates its row of the C tile from B in shared memory and A in global memory. Only B is staged because all four lanes read each B word, while each lane alone reads its row of A. It issues 2,304 data requests against 8,448 for the naive kernel.
-
-The [coarsened control](../test/test_matmul16_coarse.py) keeps the tiled kernel's thread mapping, unrolling, and loop control, but reads every operand from global memory. It runs 5,312 instructions and issues 5,376 data requests. The tiled kernel runs 6,336 and issues 2,304, and the naive kernel runs 14,272 and issues 8,448.
-
-| Setting | `test_matmul16` | `test_matmul16_coarse` | `test_matmul16_tiled` | `test_matmul16_tiled_db` | `test_matmul16_tma` | `test_matmul16_tma_db` |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| default | 87,592 | 34,760 | 38,736 | 39,088 | 35,575 | 34,240 |
-| `MEM_LATENCY=8` | 95,057 | 39,489 | 41,417 | 41,721 | 38,545 | 35,787 |
-| `MEM_BW=0.5` | 94,984 | 39,464 | 40,752 | 41,104 | 36,050 | 34,190 |
-| `MEM_LATENCY=8 MEM_BW=0.25` | 107,729 | 47,553 | 44,873 | 45,177 | 40,008 | 37,377 |
-| `MEM_LATENCY=32 MEM_BW=0.25` | 135,268 | 64,533 | 51,499 | 52,254 | 47,233 | 43,133 |
-
-Values are cycles, with `TMA_SETUP_CYCLES=0` for the two engine kernels. Computing four outputs per thread accounts for the drop from the naive kernel. Copying B tiles into shared memory costs the tiled kernel 1,024 instructions more than the control. It overtakes the control only once memory is slow enough for the 3,072 avoided requests to pay off, in the last two settings.
-
-Kernel C ([`test_matmul16_tiled_db`](../test/test_matmul16_tiled_db.py)) is the tiled kernel with software double buffering. The k-loop is unrolled by 2 and alternates between two B tiles in shared memory (words 0–15 and 16–31). Before each pair of k-steps it loads two words of the next tile into registers, and it stores them to the idle buffer after the pair; `BRz` guards skip the nonexistent tile 4. It runs 6,400 instructions, 64 more than the tiled kernel, and issues the same request count (2,304). Its k-step is the tiled kernel's, byte for byte, so that C against the tiled kernel isolates the copy restructuring; rewriting the k-step would save 3 instructions per block (397 against 400, counted by hand; that variant was not built). The scheduler's WAIT state holds the core until every lane's LSU is done ([`scheduler.sv`](../src/scheduler.sv)) and each core runs one block at a time, so by design software cannot overlap memory with compute on this core at any `THREADS_PER_BLOCK`. That is a design argument, not a measurement: only `THREADS_PER_BLOCK=4` was run, and C at 4 is consistent with it. C is slower than the tiled kernel at every setting, by 352 cycles at default, 304 at `MEM_LATENCY=8`, 352 at `MEM_BW=0.5`, 304 at `MEM_LATENCY=8 MEM_BW=0.25`, and 755 at `MEM_LATENCY=32 MEM_BW=0.25`. Per-instruction cost is not measured, so no split of these differences between the 64 extra instructions and other causes is claimed.
-
-Kernel D ([`test_matmul16_tma`](../test/test_matmul16_tma.py)) is the tiled kernel with its 15-instruction copy block replaced by `TMA.LD`, `TMA.WAIT #0`, and the `ADD` that steps down B. Three `TMA.CFG` instructions before the loop describe a 4 × 4 tile with a row stride of 16. It runs 5,616 instructions, 720 fewer than the tiled kernel, and issues the same 2,304 data requests. Each `TMA.LD` is followed at once by `TMA.WAIT #0`, so no copy overlaps computation: D's gain over the tiled kernel comes from the removed instructions, not from hidden memory latency. At every setting it beats the tiled kernel. It beats the coarsened control except at default, where it takes 35,575 cycles against 34,760. The engine stalls the core 3.3% of core time at default and 12.8% at `MEM_LATENCY=32 MEM_BW=0.25`.
-
-Kernel E ([`test_matmul16_tma_db`](../test/test_matmul16_tma_db.py)) is kernel D with double buffering over the same two buffers. Each iteration queues the next tile's `TMA.LD` into the idle buffer, then `TMA.WAIT #1` waits only for the older copy, so the copy of the next tile can run while the core computes on the current one. Tile 0's copy is the only one with no earlier compute to overlap. It runs 5,536 instructions, 80 fewer than D, and issues the same 2,304 data requests. With no setup delay it is faster than D at every setting, by 1,335 cycles at default, 2,758 at `MEM_LATENCY=8`, 1,860 at `MEM_BW=0.5`, 2,631 at `MEM_LATENCY=8 MEM_BW=0.25`, and 4,100 at `MEM_LATENCY=32 MEM_BW=0.25`. It beats the tiled kernel and the coarsened control at every setting too, by 520 cycles over the control at default and 21,400 at `MEM_LATENCY=32 MEM_BW=0.25`. The engine stalls the core 0.4% of core time at default and 3.9% at `MEM_LATENCY=32 MEM_BW=0.25`, against 3.3% and 12.8% for D.
-
-E's overlap is inferred from the setup slope and the stall share; no counter observes it directly. D pays 32 cycles per added setup cycle from a setup of 32 upward, because every copy is waited on at once. E's measured slope (below) is not constant and never reaches 32: its largest segment is 15.430 at default and 14.125 at `MEM_LATENCY=32 MEM_BW=0.25`. The stall shares compare directly: at default E's TMA stall is 0.4% of 68,480 core-cycles against D's 3.3% of 71,150, so E removes about 88% of D's TMA stall; at `MEM_LATENCY=32 MEM_BW=0.25` it is 3.9% of 86,266 against 12.8% of 94,466, about 72%. The default figure is consistent with tile 0's copy being partly hidden behind the three instructions issued before the first `TMA.WAIT #1`; that is inferred, not observed.
-
-Sweeping `TMA_SETUP_CYCLES` adds a fixed delay per copy (cycles). L32 BW0.25 is `MEM_LATENCY=32 MEM_BW=0.25`:
-
-| `TMA_SETUP_CYCLES` | D, default | D, L32 BW0.25 | E, default | E, L32 BW0.25 |
-| ---: | ---: | ---: | ---: | ---: |
-| 0 | 35,575 | 47,233 | 34,240 | 43,133 |
-| 32 | 36,622 | 48,645 | 34,424 | 43,198 |
-| 64 | 37,646 | 49,669 | 34,664 | 43,650 |
-| 128 | 39,694 | 51,717 | 35,176 | 44,199 |
-| 170 | 41,038 | 53,061 | 35,520 | 44,651 |
-| 256 | 43,790 | 55,813 | 36,216 | 45,037 |
-| 512 | 51,982 | 64,005 | 38,248 | 47,172 |
-| 1024 | 68,366 | 80,389 | 46,148 | 54,314 |
-| tiled kernel | 38,736 | 51,499 | 38,736 | 51,499 |
-
-E's cycles per added setup cycle between consecutive points, from the table (segment slopes; no line is fitted):
-
-| Setup interval | E, default | E, L32 BW0.25 |
-| --- | ---: | ---: |
-| 0 to 32 | 5.750 | 2.031 |
-| 32 to 64 | 7.500 | 14.125 |
-| 64 to 128 | 8.000 | 8.578 |
-| 128 to 170 | 8.190 | 10.762 |
-| 170 to 256 | 8.093 | 4.488 |
-| 256 to 512 | 7.938 | 8.340 |
-| 512 to 1024 | 15.430 | 13.949 |
-
-For D, every interval from 32 to 1,024 costs exactly 32 cycles per added setup cycle in both columns. The step from 0 to 32 is 1,047 cycles at default and 1,412 at L32 BW0.25, not 32 × 32; it was not investigated. So D's crossover is the per-copy overhead budget of a kernel that never overlaps a copy, not a property of the engine. D still beats the tiled kernel at a delay of 98 (38,734 against 38,736 cycles) and loses at 99 (38,766); at L32 BW0.25 it wins at 121 (51,493 against 51,499) and loses at 122 (51,525).
-
-E's crossover against the tiled kernel is a bisection boundary: an adjacent win/lose pair, with every probed point above it losing. At default, E wins at 572 (38,728 against 38,736), ties at 573 (38,736, which does not beat the tiled kernel), and loses at 574 (38,744); the probes at 576, 640, 768, and 1,024 also lose. At L32 BW0.25 it wins at 923 (51,380 against 51,499) and loses at 924 (51,556); the probes at 928, 960, and 1,024 also lose. E's cycles are not smooth in setup (176 cycles from 923 to 924, against 51 from 922 to 923), so setups that were not run, such as 925–927, are untested. At a delay of 170, E is still ahead of the tiled kernel in both columns (35,520 against 38,736, and 44,651 against 51,499).
+The [shared-memory test](../test/test_shared.py) stores each lane's input in shared words 60–63, then loads them back in reverse lane order. Global words 60–63 are unused, so a shared access that reached data memory would show in the final memory comparison. Its 32 data requests are the 16 `LDR` and 16 `STR`. Every `LDS` and `STS` spends 1 cycle in `WAIT` (and 0% shared stall) at both default memory and `MEM_LATENCY=8 MEM_BW=0.25`.

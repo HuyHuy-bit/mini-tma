@@ -38,11 +38,74 @@ module controller #(
         READ_RELAYING = 3'b100,
         WRITE_RELAYING = 3'b101;
     localparam CONSUMER_BITS = (NUM_CONSUMERS > 1) ? $clog2(NUM_CONSUMERS) : 1;
+    localparam TREE_LEAVES = 1 << CONSUMER_BITS;
 
     reg [2:0] controller_state [NUM_CHANNELS-1:0];
     reg [CONSUMER_BITS-1:0] current_consumer [NUM_CHANNELS-1:0];
-    // Blocking claims prevent later channels from picking the same consumer on this edge.
     reg [NUM_CONSUMERS-1:0] channel_serving_consumer;
+
+    // Chain consumer claims across channels using a balanced priority tree per channel.
+    wire [NUM_CHANNELS:0][NUM_CONSUMERS-1:0] claimed;
+    wire [NUM_CHANNELS-1:0] grant_valid;
+    wire [CONSUMER_BITS-1:0] grant_idx [NUM_CHANNELS-1:0];
+    wire [NUM_CHANNELS-1:0] grant_is_write;
+
+    assign claimed[0] = channel_serving_consumer;
+
+    genvar ch, node, leaf;
+    generate
+        for (ch = 0; ch < NUM_CHANNELS; ch = ch + 1) begin : channel_arb
+            wire [NUM_CONSUMERS-1:0] cur_claimed = claimed[ch];
+            wire [2:0] ch_state = controller_state[ch];
+            wire [CONSUMER_BITS-1:0] ch_consumer = current_consumer[ch];
+            wire [2*TREE_LEAVES-1:1] tree_valid;
+            wire [CONSUMER_BITS-1:0] tree_idx [2*TREE_LEAVES-1:1];
+
+            for (leaf = 0; leaf < TREE_LEAVES; leaf = leaf + 1) begin : leaves
+                if (leaf < NUM_CONSUMERS) begin : active_leaf
+                    wire req_write = (WRITE_ENABLE != 0) && consumer_write_valid[leaf];
+                    assign tree_valid[TREE_LEAVES + leaf] = !cur_claimed[leaf]
+                        && (consumer_read_valid[leaf] || req_write);
+                end else begin : pad_leaf
+                    assign tree_valid[TREE_LEAVES + leaf] = 1'b0;
+                end
+                assign tree_idx[TREE_LEAVES + leaf] = CONSUMER_BITS'(leaf);
+            end
+
+            for (node = 1; node < TREE_LEAVES; node = node + 1) begin : merge
+                assign tree_valid[node] = tree_valid[2*node] | tree_valid[2*node + 1];
+                assign tree_idx[node] = tree_valid[2*node] ? tree_idx[2*node] : tree_idx[2*node + 1];
+            end
+
+            wire ch_grant_valid = tree_valid[1];
+            wire [CONSUMER_BITS-1:0] ch_grant_idx = tree_idx[1];
+            wire ch_read_rel = !consumer_read_valid[ch_consumer];
+            wire ch_write_rel = (WRITE_ENABLE != 0) && !consumer_write_valid[ch_consumer];
+
+            assign grant_valid[ch] = ch_grant_valid;
+            assign grant_idx[ch] = ch_grant_idx;
+            assign grant_is_write[ch] = (WRITE_ENABLE != 0) && !consumer_read_valid[ch_grant_idx];
+
+            reg [NUM_CONSUMERS-1:0] next_claimed;
+            always @(*) begin
+                next_claimed = cur_claimed;
+                if (ch_state == IDLE) begin
+                    if (ch_grant_valid) begin
+                        next_claimed[ch_grant_idx] = 1'b1;
+                    end
+                end else if (ch_state == READ_RELAYING) begin
+                    if (ch_read_rel) begin
+                        next_claimed[ch_consumer] = 1'b0;
+                    end
+                end else if ((WRITE_ENABLE != 0) && ch_state == WRITE_RELAYING) begin
+                    if (ch_write_rel) begin
+                        next_claimed[ch_consumer] = 1'b0;
+                    end
+                end
+            end
+            assign claimed[ch + 1] = next_claimed;
+        end
+    endgenerate
 
     always @(posedge clk) begin
         if (reset) begin
@@ -60,31 +123,23 @@ module controller #(
                 current_consumer[i] <= 0;
                 controller_state[i] <= IDLE;
             end
-            channel_serving_consumer = 0;
+            channel_serving_consumer <= 0;
         end else begin
+            channel_serving_consumer <= claimed[NUM_CHANNELS];
             for (int i = 0; i < NUM_CHANNELS; i = i + 1) begin
                 case (controller_state[i])
                     IDLE: begin
-                        for (int j = 0; j < NUM_CONSUMERS; j = j + 1) begin
-                            if (consumer_read_valid[j] && !channel_serving_consumer[j]) begin
-                                channel_serving_consumer[j] = 1;
-                                current_consumer[i] <= CONSUMER_BITS'(j);
-
-                                mem_read_valid[i] <= 1;
-                                mem_read_address[i] <= consumer_read_address[j];
-                                controller_state[i] <= READ_WAITING;
-
-                                break;
-                            end else if (WRITE_ENABLE && consumer_write_valid[j] && !channel_serving_consumer[j]) begin
-                                channel_serving_consumer[j] = 1;
-                                current_consumer[i] <= CONSUMER_BITS'(j);
-
+                        if (grant_valid[i]) begin
+                            current_consumer[i] <= grant_idx[i];
+                            if (WRITE_ENABLE && grant_is_write[i]) begin
                                 mem_write_valid[i] <= 1;
-                                mem_write_address[i] <= consumer_write_address[j];
-                                mem_write_data[i] <= consumer_write_data[j];
+                                mem_write_address[i] <= consumer_write_address[grant_idx[i]];
+                                mem_write_data[i] <= consumer_write_data[grant_idx[i]];
                                 controller_state[i] <= WRITE_WAITING;
-
-                                break;
+                            end else begin
+                                mem_read_valid[i] <= 1;
+                                mem_read_address[i] <= consumer_read_address[grant_idx[i]];
+                                controller_state[i] <= READ_WAITING;
                             end
                         end
                     end
@@ -106,14 +161,12 @@ module controller #(
                     // Hold ready until the consumer drops valid.
                     READ_RELAYING: begin
                         if (!consumer_read_valid[current_consumer[i]]) begin
-                            channel_serving_consumer[current_consumer[i]] = 0;
                             consumer_read_ready[current_consumer[i]] <= 0;
                             controller_state[i] <= IDLE;
                         end
                     end
                     WRITE_RELAYING: begin
                         if (WRITE_ENABLE && !consumer_write_valid[current_consumer[i]]) begin
-                            channel_serving_consumer[current_consumer[i]] = 0;
                             consumer_write_ready[current_consumer[i]] <= 0;
                             controller_state[i] <= IDLE;
                         end
