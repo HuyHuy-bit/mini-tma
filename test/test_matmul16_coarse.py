@@ -13,15 +13,18 @@ async def test_matmul16_coarse(dut):
     # test_matmul16_tiled (lane r of block b computes row r of one 4x4 C tile), but every operand
     # comes straight from global memory. The A value is reused from a register across the four
     # columns; all four lanes load the same B words.
-    program = assemble("""
+    block_size = int(dut.THREADS_PER_BLOCK.value)
+    assert block_size in (2, 4, 8)
+    row_mul = "" if block_size == 4 else "\n        MUL R10, R9, %blockDim"
+    program = assemble(f"""
         CONST R3, #1
         CONST R2, #13
         CONST R8, #4
         CONST R12, #16
         DIV R9, %blockIdx, R8          ; tile_row
         MUL R10, R9, R8
-        SUB R11, %blockIdx, R10        ; tile_col
-        ADD R10, R10, %threadIdx       ; row = 4 * tile_row + r
+        SUB R11, %blockIdx, R10        ; tile_col{row_mul}
+        ADD R10, R10, %threadIdx       ; row = blockDim * tile_row + r
         MUL R0, R10, R12               ; pA = &A[row][0]
         MUL R1, R11, R8
         MUL R9, R12, R12

@@ -12,14 +12,17 @@ async def test_matmul16_tma(dut):
     # Kernel D: kernel B with the B-tile copy done by the TMA engine. Lane 0 issues one TMA.LD per
     # k-step, which moves the 4x4 tile from global memory to shared words 0-15; TMA.WAIT blocks the
     # core until it lands. A still comes straight from global memory as in kernel B.
-    program = assemble("""
+    block_size = int(dut.THREADS_PER_BLOCK.value)
+    assert block_size in (2, 4, 8)
+    row_mul = "" if block_size == 4 else "\n        MUL R10, R9, %blockDim"
+    program = assemble(f"""
         CONST R3, #1
         CONST R8, #4
         CONST R12, #16
         DIV R9, %blockIdx, R8          ; tile_row
         MUL R10, R9, R8
-        SUB R11, %blockIdx, R10        ; tile_col
-        ADD R10, R10, %threadIdx       ; row = 4 * tile_row + r
+        SUB R11, %blockIdx, R10        ; tile_col{row_mul}
+        ADD R10, R10, %threadIdx       ; row = blockDim * tile_row + r
         MUL R0, R10, R12               ; pA = &A[row][0]
         MUL R2, %threadIdx, R8         ; &Bs[r][0] = 4r
         MUL R1, %threadIdx, R12
@@ -124,9 +127,9 @@ async def test_matmul16_tma(dut):
         CMP R12, R8
         BRn STEP
 
-        ; pB ends at 512 + 16r + 4 * tile_col, so &C[row][4 * tile_col] = pB + 64 * tile_row
+        ; pB ends at 512 + 16r + 4 * tile_col, so &C[row][4 * tile_col] = pB + (16 * blockDim) * tile_row
         DIV R9, %blockIdx, R8          ; R8 is still 4
-        CONST R10, #64
+        CONST R10, #{16 * block_size}
         MUL R9, R9, R10
         ADD R9, R9, R1
         STR R9, R4

@@ -28,14 +28,17 @@ async def test_matmul16_tma_db(dut):
     # Kernel E: kernel D with double buffering. The k-loop is unrolled by 2: buffer 0 is shared 0-15, buffer 1 is 16-31.
     # The next tile's copy runs while the core computes from the other buffer; TMA.WAIT #1 waits for tile 2i
     # while tile 2i+1 stays queued, and TMA.WAIT #0 waits for tile 2i+1. Only tile 0's copy has no compute to overlap.
-    program = assemble("""
+    block_size = int(dut.THREADS_PER_BLOCK.value)
+    assert block_size in (2, 4, 8)
+    row_mul = "" if block_size == 4 else "\n        MUL R10, R9, %blockDim"
+    program = assemble(f"""
         CONST R3, #1
         CONST R8, #4
         CONST R12, #16
         DIV R9, %blockIdx, R8          ; tile_row
         MUL R10, R9, R8
-        SUB R11, %blockIdx, R10        ; tile_col
-        ADD R10, R10, %threadIdx       ; row = 4 * tile_row + r
+        SUB R11, %blockIdx, R10        ; tile_col{row_mul}
+        ADD R10, R10, %threadIdx       ; row = blockDim * tile_row + r
         MUL R0, R10, R12               ; pA = &A[row][0]
         CONST R2, #16                  ; lane 0's shared destination of buffer 1
         MUL R1, %threadIdx, R12
@@ -225,10 +228,10 @@ async def test_matmul16_tma_db(dut):
 
         BRn LOOP                       ; flags from the CMP above
 
-        ; pB ends at 512 + 16r + 4 * tile_col, so &C[row][4 * tile_col] = pB + 64 * tile_row
+        ; pB ends at 512 + 16r + 4 * tile_col, so &C[row][4 * tile_col] = pB + (16 * blockDim) * tile_row
         CONST R8, #4
         DIV R9, %blockIdx, R8
-        CONST R10, #64
+        CONST R10, #{16 * block_size}
         MUL R9, R9, R10
         ADD R9, R9, R1
         STR R9, R4

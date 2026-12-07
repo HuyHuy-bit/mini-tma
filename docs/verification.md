@@ -1,6 +1,6 @@
 # Kernel verification
 
-Run `make test` with the toolchain in the [README](../README.md), or run `make` with one of the targets below (add `WARPS_PER_CORE=2` to test two resident blocks per core). Each test checks its output values and compares the entire final data memory with a timing-independent Python execution of the same program. The 16 × 16 case writes about 30 MB of trace data. [Test harness](../test/helpers/setup.py) · [Golden model](../test/helpers/golden.py)
+Run `make test` with the toolchain in the [README](../README.md), or run `make` with one of the targets below (pass `WARPS_PER_CORE=2` to test two resident blocks per core, and `THREADS_PER_BLOCK=2` or `8` to vary block size on the 16 × 16 matmul kernels). Each test checks its output values and compares the entire final data memory with a timing-independent Python execution of the same program. The 16 × 16 case writes about 30 MB of trace data. [Test harness](../test/helpers/setup.py) · [Golden model](../test/helpers/golden.py)
 
 The reference executes full blocks in order. Kernels must be independent across blocks. The model rejects divergent branches, conflicting stores by lanes in the same instruction, and shared loads from words the block has not stored. Run its self-check with `python3 test/helpers/test_golden.py`.
 
@@ -74,6 +74,9 @@ All kernels compute the same 16 × 16 matrix multiply (`threads = 64` for A′�
 | Setting | `test_matmul16` (A) | `test_matmul16_coarse` (A′) | `test_matmul16_tiled` (B) | `test_matmul16_tiled_db` (C) | `test_matmul16_tma` (D) | `test_matmul16_tma_db` (E) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | default | 79,129 | 29,405 | 35,173 | 36,141 | 31,245 | 30,781 |
+| `MEM_LATENCY=8` | — | 31,021 | 35,690 | 36,418 | 31,461 | 30,992 |
+| `MEM_BW=0.5` | — | 30,437 | 35,437 | 36,213 | 31,249 | 30,785 |
+| `MEM_LATENCY=8 MEM_BW=0.25` | — | 33,103 | 35,871 | 36,561 | 31,666 | 31,253 |
 | `MEM_LATENCY=32 MEM_BW=0.25` | — | 54,455 | 39,021 | 38,068 | 33,846 | 33,031 |
 
 - **Kernel A′** ([`test_matmul16_coarse`](../test/test_matmul16_coarse.py)) uses B's thread mapping and 4-way unrolling with global-only operands (5,312 instructions, 5,376 requests). At `default` memory it is the fastest kernel (29,640 at 1 warp; 29,405 at 2 warps), because non-blocking `LDR` overlaps address updates and shared-memory staging is pure instruction overhead when DRAM has zero latency and full bandwidth.
@@ -117,6 +120,43 @@ Exact bisection boundaries (adjacent win/lose pairs; under `L32 BW0.25`, `E` is 
 - **1 warp, `MEM_LATENCY=32 MEM_BW=0.25`:** D loses to C at **0** (41,266 vs. 40,618), and wins against B at **78** (43,762) / loses at **79** (43,794). E vs. C wins at **526** (40,478) and loses at **527** (41,286); E vs. B wins at **750** (43,647) and loses at **751** (43,853).
 - **2 warps, `default`:** D vs. B wins at **876** (35,154) and loses at **877** (35,182); D vs. C wins at **910** (36,112) and loses at **911** (36,142). E vs. B wins at **991** (35,167) and loses at **992** (35,187); E vs. C **wins through 1,024** (35,809 vs. 36,141).
 - **2 warps, `MEM_LATENCY=32 MEM_BW=0.25`:** D vs. C wins at **766** (37,125) and loses at **767** (38,140); D vs. B wins at **837** (38,975) and loses at **838** (39,098). E vs. C wins at **884** (38,063) and loses at **885** (38,212); E vs. B wins at **916** (38,866) and loses at **917** (39,068).
+
+### Thread-Count Sweep (`THREADS_PER_BLOCK = 2, 4, 8`)
+
+Varying `THREADS_PER_BLOCK` keeps `threads = 64` and the 4 × 4 B tile fixed while changing the number of lanes per block sharing each copy (`32` blocks × 2 lanes copying 8 B words/lane at `THREADS_PER_BLOCK=2`, vs. `8` blocks × 8 lanes copying 2 B words/lane at `THREADS_PER_BLOCK=8`). Global data requests for `B`–`E` scale from **3,328** (2 lanes) to **2,304** (4 lanes) to **1,792** (8 lanes), while `A′` remains at **5,376**. At `THREADS_PER_BLOCK=2`, software double buffering (`C`) executes more loop-control and branch-guard instructions than `B` (17,344 vs. 14,880 instructions at 1 warp) and loses to `B` across all memory settings. At `THREADS_PER_BLOCK=8`, 16 active lanes saturate the 4 data channels in `A′` (10.6% global stall at `default`, 73.1% at `L32 BW0.25`), so tiled `B`–`E` beat `A′` everywhere at 1 warp.
+
+#### `THREADS_PER_BLOCK=2` (3,328 requests for B–E, 5,376 for A′)
+
+| Setting | Warps | A′ | B | C | D | E |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Instructions (1w) | 1 | 10,656 | 14,880 | 17,344 | 11,264 | 11,104 |
+| `default` | 1 | 59,383 | 82,887 | 96,439 | 67,735 | 62,775 |
+| `MEM_LATENCY=8` | 1 | 66,039 | 86,471 | 97,719 | 72,343 | 64,311 |
+| `MEM_BW=0.5` | 1 | 59,511 | 83,015 | 96,567 | 67,927 | 62,919 |
+| `MEM_LATENCY=8 MEM_BW=0.25` | 1 | 72,824 | 89,928 | 98,872 | 73,048 | 64,776 |
+| `MEM_LATENCY=32 MEM_BW=0.25` | 1 | 105,080 | 104,520 | 107,064 | 87,640 | 71,192 |
+| `default` | 2 | 58,977 | 82,481 | 96,033 | 62,657 | 61,729 |
+| `MEM_LATENCY=32 MEM_BW=0.25` | 2 | 67,899 | 84,880 | 97,664 | 64,548 | 64,179 |
+
+#### `THREADS_PER_BLOCK=8` (1,792 requests for B–E, 5,376 for A′)
+
+| Setting | Warps | A′ | B | C | D | E |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Instructions (1w) | 1 | 2,664 | 3,000 | 3,040 | 2,816 | 2,776 |
+| `default` | 1 | 17,900 | 17,125 | 17,225 | 16,477 | 15,762 |
+| `MEM_LATENCY=8` | 1 | 25,197 | 18,102 | 17,782 | 17,311 | 16,405 |
+| `MEM_BW=0.5` | 1 | 19,389 | 17,461 | 17,393 | 16,654 | 15,895 |
+| `MEM_LATENCY=8 MEM_BW=0.25` | 1 | 30,198 | 19,052 | 18,485 | 18,066 | 16,866 |
+| `MEM_LATENCY=32 MEM_BW=0.25` | 1 | 59,291 | 28,248 | 26,217 | 24,966 | 23,910 |
+| `default` | 2 | 15,688 | 16,933 | 17,090 | 15,761 | 15,552 |
+| `MEM_LATENCY=32 MEM_BW=0.25` | 2 | 55,373 | 23,070 | 22,324 | 21,074 | 19,657 |
+
+1-warp `TMA_SETUP_CYCLES` bisection boundaries (adjacent win/lose pairs; under `THREADS_PER_BLOCK=8` at `L32 BW0.25`, `D` and `E` are non-monotonic in setup around the boundary due to channel contention phase shifts — e.g., `D` loses at `150` with 28,529 > B's 28,248 despite winning at `158`–`166`, and `E` dips from 26,469 at `694` to 26,345 at `702` above C's 26,217):
+
+- **`THREADS_PER_BLOCK=2`, `default`:** D vs. B wins at **236** (82,839) and loses at **237** (82,903); D vs. C wins at **448** (96,407) and loses at **449** (96,471). E vs. B wins at **864** (82,839) and loses at **865** (82,903); E vs. C wins at **1,076** (96,407) and loses at **1,077** (96,471).
+- **`THREADS_PER_BLOCK=2`, `L32 BW0.25`:** D vs. B wins at **263** (104,472) and loses at **264** (104,536); D vs. C wins at **303** (107,032) and loses at **304** (107,096). E vs. B wins at **901** (104,472) and loses at **902** (104,536); E vs. C wins at **941** (107,032) and loses at **942** (107,096).
+- **`THREADS_PER_BLOCK=8`, `default`:** D vs. B wins at **41** (17,106) and loses at **42** (17,130); D vs. C wins at **51** (17,224) and loses at **52** (17,240). E vs. B wins at **356** (17,121), ties at **357** (17,125), and loses at **358** (17,129); E vs. C wins at **381** (17,221), ties at **382** (17,225), and loses at **383** (17,229).
+- **`THREADS_PER_BLOCK=8`, `L32 BW0.25`:** D vs. B bracketed at **166** (28,244) / **167** (28,261); D vs. C wins at **34** (26,138) and loses at **35** (26,239). E vs. C bracketed at **686** (26,199) / **687** (26,486); E vs. B wins at **981** (28,188) and loses at **982** (28,256).
 
 ## Kernel listings
 

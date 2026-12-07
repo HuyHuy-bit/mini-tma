@@ -1,0 +1,7 @@
+tag,label,clock_period_ns,cell_area_um2,cells,flops,ws_tt_ns,ws_ss_ns,tt_mhz,ss_mhz
+baseline8,8-bit upstream RTL,6.7,168416.52,17820,2284,0.7326,-4.8752,167.58,86.39
+baseline16_scdiv,"16-bit, single-cycle DIV",20.0,412514.38,46742,4212,3.9127,-10.9265,62.16,32.33
+baseline16_itdiv,"16-bit, iterative DIV",20.0,346692.51,38271,4636,15.5788,10.8824,226.18,109.68
+shared64,+ 64w shared/core (pre-TMA),20.0,597013.83,64895,6478,15.615,10.9559,228.05,110.57
+tma_sb_w1,1w + mini-TMA + scoreboard,20.0,622238.03,64469,7531,13.5993,7.0266,156.23,77.08
+tma_sb_w2,2w + mini-TMA + scoreboard,20.0,829310.37,85029,11153,12.6317,4.918,135.72,66.3

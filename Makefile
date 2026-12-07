@@ -4,13 +4,14 @@
 
 TMA_SETUP_CYCLES ?= 0
 WARPS_PER_CORE ?= 1
+THREADS_PER_BLOCK ?= 4
 RANDOM_SEED ?= 1
 
 test: unit_tma test_matadd test_matmul test_div test_matmul16 test_shared test_scoreboard test_matmul16_tiled test_matmul16_tiled_db test_matmul16_coarse test_tma test_matmul16_tma test_matmul16_tma_db
 	$(MAKE) unit_tma TMA_SETUP_CYCLES=3
 
 test_%: compile
-	iverilog -o build/sim.vvp -s gpu -g2012 -Pgpu.TMA_SETUP_CYCLES=$(TMA_SETUP_CYCLES) -Pgpu.WARPS_PER_CORE=$(WARPS_PER_CORE) build/gpu.v
+	iverilog -o build/sim.vvp -s gpu -g2012 -Pgpu.TMA_SETUP_CYCLES=$(TMA_SETUP_CYCLES) -Pgpu.WARPS_PER_CORE=$(WARPS_PER_CORE) -Pgpu.THREADS_PER_BLOCK=$(THREADS_PER_BLOCK) build/gpu.v
 	@set -e; \
 	trace=$$(mktemp test/logs/log_$$(date +%Y%m%d%H%M%S)_$*_XXXXXX.txt); \
 	: > results.xml; \
