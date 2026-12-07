@@ -67,3 +67,25 @@ Each lane in each warp has thirteen writable 16-bit registers (`R0`–`R12`). Th
 **Comparison limitation.** The ALU compares unsigned operands as `(rs != rt)` (`N=1`) and `(rs == rt)` (`Z=1`), with `P=0`. Unequal operands produce `100` in either order, and equal operands produce `010`. Matrix loops increment counters until equality, so they pass without distinguishing less-than from greater-than. [ALU](../src/alu.sv) · [PC](../src/pc.sv)
 
 **Division.** The unsigned restoring divider loads its operands on the first `WAIT` edge and computes one quotient bit per cycle. A 16-bit divide adds 17 cycles beyond the mandatory `WAIT` cycle. Division by zero returns `0xFFFF` at this width. [ALU](../src/alu.sv)
+
+## Synthesis
+
+The GPU logic is synthesized for sky130A (`sky130_fd_sc_hd`, open_pdks `8afc8346`) with LibreLane v3.0.16 and [synth/config.yaml](../synth/config.yaml): Yosys `AREA 3`, a 20 ns clock, and pre-route timing. Nothing is placed or routed. Program and data memory live in the testbench, so they are not counted.
+
+| Design | Cell area | Typical corner (tt, 25 °C, 1.80 V) | Slow corner (ss, 100 °C, 1.60 V) |
+| --- | ---: | ---: | ---: |
+| 16-bit, 2 warps, shared mem, scoreboard, mini-TMA | 829,310 µm² | 136 MHz | 66 MHz |
+| 16-bit, 1 warp, shared mem, scoreboard, mini-TMA | 622,238 µm² | 156 MHz | 77 MHz |
+| 16-bit, iterative divider, 64-word shared memory per core (pre-TMA) | 597,014 µm² | 228 MHz | 111 MHz |
+| 16-bit, iterative divider, no shared memory | 346,693 µm² | 226 MHz | 110 MHz |
+| 16-bit, single-cycle divider | 412,514 µm² | 62 MHz | 32 MHz |
+| 8-bit upstream RTL | 168,417 µm² | 168 MHz | 86 MHz |
+
+Frequency is 1000 / (clock period − worst flip-flop-to-flip-flop setup slack), in ns. These are pre-route estimates with an ideal clock and no wire parasitics, and require routed timing checks. The 8-bit row was measured at 6.7 ns; the clock period does not change the `AREA 3` netlist. The 16-bit mini-TMA, 1-deep scoreboard, decoupled shared memory, and 16-consumer balanced controller add 25,224 µm² (+4.2%, 7,531 vs. 6,478 flops, −426 cells) over the pre-TMA shared-memory design; adding a second warp adds 207,072 µm² (+33.3%, 11,153 flops). Chaining the four data-controller channels across 16 or 24 consumers shifts the worst flop-to-flop setup path from the ALU (`4.0 ns`) to the LSU bridge → `data_memory_controller` arbiter (`6.40 ns` at 1 warp, `7.37 ns` at 2 warps, tt).
+
+```sh
+make compile
+docker run --rm --user "$(id -u):$(id -g)" -e HOME="$HOME" -v "$HOME:$HOME" -w "$PWD" \
+  ghcr.io/librelane/librelane@sha256:02d50f259d483979e126ef188a50f5b61e1d285b9d538312f280b087439b0302 \
+  librelane --pdk-root "$HOME/.ciel" --pdk sky130A --to OpenROAD.STAPrePNR synth/config.yaml
+```
