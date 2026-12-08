@@ -372,6 +372,84 @@ def fig5_sky130(synth_rows):
     save_fig(fig, "fig5_sky130_area_fmax")
 
 
+def fig6_multi_workload(grid, bisect_map, w_sweep, w_bisect):
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7.2, 2.85))
+    workloads = ["matmul16", "matmul32", "conv2d", "transpose32"]
+    w_labels = ["MatMul\n16×16", "MatMul\n32×32", "Conv2D\n3×3 (8ch)", "Transpose\n32×32"]
+    configs = [
+        ("1w default", 1, "default", "default", C_D),
+        ("1w L32 BW0.25", 1, "L32_BW025", "L32_BW0.25", C_C),
+        ("2w default", 2, "default", "default", C_E),
+        ("2w L32 BW0.25", 2, "L32_BW025", "L32_BW0.25", C_B),
+    ]
+
+    w_lookup = {}
+    for r in w_sweep:
+        w_lookup[(r["workload"], int(r["warps"]), r["dram"], r["kernel"])] = int(r["cycles"])
+    wb_lookup = {}
+    for r in w_bisect:
+        wb_lookup[(r["workload"], int(r["warps"]), r["dram"], r["kernel"])] = int(r["win_setup"])
+
+    x = np.arange(len(workloads))
+    bw = 0.185
+
+    for c_idx, (clbl, warps, m16_set, mw_set, col) in enumerate(configs):
+        speedups = []
+        crossovers = []
+        for wl in workloads:
+            if wl == "matmul16":
+                best_sw = min(grid[(4, warps, m16_set, "B")]["cycles"], grid[(4, warps, m16_set, "C")]["cycles"])
+                e_cyc = grid[(4, warps, m16_set, "E")]["cycles"]
+                ref_k = "B" if grid[(4, warps, m16_set, "B")]["cycles"] <= grid[(4, warps, m16_set, "C")]["cycles"] else "C"
+                co = int(bisect_map[(4, warps, m16_set, "E", ref_k)]["win_setup"])
+            else:
+                best_sw = min(w_lookup[(wl, warps, mw_set, "B")], w_lookup[(wl, warps, mw_set, "C")])
+                e_cyc = w_lookup[(wl, warps, mw_set, "E")]
+                co = wb_lookup[(wl, warps, mw_set, "E")]
+            speedups.append(100.0 * (best_sw - e_cyc) / best_sw)
+            crossovers.append(co)
+
+        offs = (c_idx - 1.5) * bw
+        bars1 = ax1.bar(x + offs, speedups, width=bw, color=col, label=clbl)
+        for b, v in zip(bars1, speedups):
+            ax1.text(b.get_x() + b.get_width() / 2, v + 0.45, f"{v:.1f}", ha="center", va="bottom", fontsize=5.8, rotation=35)
+
+        bars2 = ax2.bar(x + offs, crossovers, width=bw, color=col)
+        for b, v in zip(bars2, crossovers):
+            ax2.text(b.get_x() + b.get_width() / 2, v + 14, f"{v}", ha="center", va="bottom", fontsize=6.0, rotation=45)
+
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(w_labels, fontsize=7.5)
+    ax1.set_ylabel("Cycle Reduction of E vs. Best SW (%)")
+    ax1.set_title("(a) E Speedup Across Workloads")
+    ax1.set_ylim(0, 31.5)
+    ax1.grid(axis="y", linestyle="--", alpha=0.4)
+    ax1.set_axisbelow(True)
+
+    ax2.axhline(170, color=C_REF, linestyle="--", linewidth=1.1, label="Hopper ~170-cyc gap")
+    ax2.set_xticks(x)
+    ax2.set_xticklabels(w_labels, fontsize=7.5)
+    ax2.set_ylabel("Max Winning Setup (Cycles)")
+    ax2.set_title("(b) E vs. Best SW Setup Crossover")
+    ax2.set_ylim(0, 1180)
+    ax2.grid(axis="y", linestyle="--", alpha=0.4)
+    ax2.set_axisbelow(True)
+
+    handles1, labels1 = ax1.get_legend_handles_labels()
+    handles2, labels2 = ax2.get_legend_handles_labels()
+    fig.legend(
+        handles1 + handles2,
+        labels1 + labels2,
+        loc="upper center",
+        ncol=5,
+        frameon=False,
+        fontsize=7.3,
+        bbox_to_anchor=(0.5, 1.03),
+    )
+    fig.tight_layout(rect=[0, 0, 1, 0.91])
+    save_fig(fig, "fig6_multi_workload")
+
+
 def main():
     setup_style()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -392,13 +470,16 @@ def main():
         for r in _read_csv("tma_bisections.csv")
     }
     synth_rows = _read_csv("sky130_synthesis.csv")
+    w_sweep = _read_csv("workloads_sweep.csv")
+    w_bisect = _read_csv("workloads_bisection.csv")
 
     fig1_dram_sweep(grid)
     fig2_stall_breakdown(grid)
     fig3_h2_threads(grid)
     fig4_setup_crossover(grid, setup_rows, bisect_map)
     fig5_sky130(synth_rows)
-    print(f"Rendered 5 figures in {OUT_DIR}")
+    fig6_multi_workload(grid, bisect_map, w_sweep, w_bisect)
+    print(f"Rendered 6 figures in {OUT_DIR}")
 
 
 if __name__ == "__main__":

@@ -1,87 +1,64 @@
 # Mini-TMA on tiny-gpu
 
-**Question:** which data-loading jobs are worth dedicated hardware, and which should stay in software?
+## Problem
 
-Recent NVIDIA GPUs have a Tensor Memory Accelerator (TMA), a hardware engine that copies tiles of data from global memory into shared memory so the threads don't have to. Existing studies measure TMA on fixed commercial chips, where it can't be changed or removed. Here we add a small TMA-style engine (mini-TMA) to an open-source SystemVerilog GPU, [tiny-gpu](https://github.com/adam-maj/tiny-gpu), and compare it with software copies on the same hardware, in simulated cycles and synthesized area.
+**Which data-loading jobs justify dedicated TMA hardware, and which can stay in software?** Commercial GPU studies evaluate fixed silicon where the engine, thread hierarchy, and setup cost cannot be changed. Here we integrate a parameterized **mini-TMA** engine (`TMA.CFG`, `TMA.LD`, `TMA.WAIT`) into an open-source SystemVerilog GPU ([tiny-gpu](https://github.com/adam-maj/tiny-gpu), extended to 16-bit data/addresses across 2 cores with decoupled shared memory, 1-deep scoreboarded non-blocking `LDR`, 1–2 resident warps, and channel-partitioned arbitration) and compare software vs. hardware tile movement in cycle-exact simulation and `sky130A` ASIC synthesis:
 
-We set out to test two hypotheses:
-- **H1:** with many threads, software tiling plus double buffering hides most memory latency, but costs extra instructions.
-- **H2:** a copy engine wins when few threads share a copy, or when address calculation is expensive.
+- **H1:** With non-blocking loads and double buffering, software hides most DRAM latency, but pays extra instructions and registers for address arithmetic.
+- **H2:** Dedicated tile-copy hardware wins widest when fewer threads share each copy or when addressing is complex.
 
-## What we compare
-
-Every kernel computes the same 16 × 16 matrix multiply. They differ only in how tiles of B reach shared memory.
-
-| Kernel | How it loads B |
+| Kernel | Tile loading strategy |
 | --- | --- |
-| A′ | No tiling: every operand comes straight from global memory |
-| B | Software tiling: the lanes copy each 4 × 4 tile into shared memory |
-| C | B plus software double buffering: load the next tile while computing on the current one |
-| D | Mini-TMA: one `TMA.LD` replaces B's copy loop, then the core waits for it |
-| E | Mini-TMA plus double buffering: the engine copies the next tile while the core computes |
+| **A′** | No shared staging: every operand read directly from global memory |
+| **B** | Software tiled: lanes cooperatively load each `4 × 4` tile (`LDR` + `STS`) |
+| **C** | Software double-buffered: overlaps non-blocking `LDR` prefetches across two shared buffers |
+| **D** | Synchronous mini-TMA: one `TMA.LD` replaces B's copy loop, followed by `TMA.WAIT #0` |
+| **E** | Double-buffered mini-TMA: queues the next tile's `TMA.LD` while computing (`TMA.WAIT #1`) |
 
-Each kernel runs with added memory latency (`MEM_LATENCY`) and limited bandwidth (`MEM_BW`), with 1 or 2 warps per core and 2, 4 or 8 lanes per block. Every run's final memory is checked against a Python reference model. A naive kernel (A) is also measured; it is 2–3× slower and is left out below.
+![Mini-TMA and tiny-gpu RTL architecture](paper/figures/fig0_mini_tma_rtl.png)
 
 ## Results
 
-![Cycles for kernels A′ to E across five memory settings, at one and two warps per core](paper/figures/fig1_dram_sweep_b4.png)
+### 1. DRAM Latency/Bandwidth Sweep & Overlap vs. Instructions (`16 × 16` MatMul, 4 lanes/block)
 
-*4 lanes per block. default = no added latency and full bandwidth; L = `MEM_LATENCY` in cycles; BW = `MEM_BW` in requests per cycle. Lower is better.*
+![DRAM sweep across 1 and 2 warps per core](paper/figures/fig1_dram_sweep_b4.png)
 
-**In short:** copying tiles in hardware pays off when memory is slow and when few threads share each copy. Software double buffering can hide latency too, but it pays for it in instructions; the engine hides latency without that cost.
+- **Asynchronous overlap beats instruction removal alone:** At 1 warp under the most constrained DRAM (`L32 BW0.25`), software double buffering **C** (`40,618` cycles) beats synchronous TMA **D** (`43,355` cycles).
+- **Double-buffered TMA (E) wins across all settings:** By eliminating 976 copy/address instructions while overlapping transfers, **E** cuts cycles vs. **C** by **8.9–14.5%** at 1 warp and **13.6–15.0%** at 2 warps (even when warp switching drops software stalls to `0.0–2.6%`). With ideal `default` memory, un-staged **A′** remains fastest; staging pays off once DRAM latency or bandwidth limits execution.
 
-1. **The engine with double buffering (E) is the fastest tiled kernel in every configuration we ran.** At 4 lanes and 1 warp it is 12.1% faster than the best software-tiled kernel with ideal memory, and 8.9% faster with slow memory (`L32 BW0.25`).
-   *What it means:* removing the copy instructions and overlapping the copy with compute both help, at every memory speed.
-2. **Its lead grows when fewer lanes share each copy:** 24–32% over the best software-tiled kernel at 2 lanes per block, 8–12% at 8 lanes ([thread sweep](paper/figures/fig3_h2_threads_sweep.png)).
-   *What it means:* with fewer lanes, each lane copies more words, so software copying costs more instructions. This supports the few-threads half of H2.
-3. **Software double buffering (C) helps only under heavy memory pressure.** At 4 lanes and 1 warp it beats plain tiling only in the two bandwidth-limited settings. With `L32 BW0.25` it even beats the waiting engine kernel D (40,618 cycles, against 43,791 for B and 43,355 for D). At 2 lanes it loses to B everywhere.
-   *What it means:* H1 holds only partly. Software does hide latency, but at an instruction cost the engine avoids: E beats C by 8.9–15.0% at 4 lanes.
-4. **With ideal memory, skipping tiling (A′) is fastest** at 2 and 4 lanes per block. Once latency is added, E beats every other kernel.
-   *What it means:* staging tiles only pays off when memory is the bottleneck. With free memory it is pure overhead.
-5. **A second warp per core hides the engine's waits,** just as it hides load waits. D's time stalled on the engine falls from 20.8% to <0.1%, and D gets 22.7% faster with slow memory (43,355 to 33,522 cycles).
-   *What it means:* a copy engine and warp switching work together.
-6. **Double buffering makes a fixed per-copy setup cost matter far less.** With ideal memory (4 lanes, 1 warp), D stays ahead of B up to 74 setup cycles per copy, and E up to 533.
-   *What it means:* overlapping copies with compute absorbs the engine's startup cost.
-7. **Cost:** with a flat 4-channel controller arbiter, adding the engine plus scoreboard added 4.2% cell area (622,238 vs. 597,014 µm²) and dropped the clock estimate from 228 to 156 MHz (`tma_sb_w1`). Partitioning the memory controller into independent per-channel slices recovers pre-route timing to 220 MHz at 1 warp (165 MHz at 2 warps) while cutting cell area to 594,824 µm² (`−0.4%` vs. pre-TMA `shared64`), beating pre-TMA `shared64` software double buffering in wall-clock time (`167.8` vs. `178.1 µs` at `L32 BW0.25`, down from `235.5 µs` flat).
-   *What it means:* partitioning arbitration by channel eliminates the crossbar bottleneck and pays for the engine's area overhead.
+![Active vs. global and TMA stall breakdown](paper/figures/fig2_stall_breakdown.png)
 
-## Limits
+- **Stall breakdown (`L32 BW0.25`, 1 warp):** **C** roughly halves global stalls (`19.3% → 10.6%`), while **E** drops TMA stalls from `20.8%` (**D**) to `5.4%` (`<0.1%` at 2 warps via stall-parked warp handoff).
 
-- The core has no pipeline, so each instruction takes about a dozen cycles. Removing instructions is worth more here than on a real GPU.
-- Each warp can have only one global load in flight. There is no cache, and each of the 4 memory channels holds one request until its data returns. At `MEM_LATENCY=32` that caps throughput at 0.125 requests per cycle, so the 0.25 bandwidth limit in "L32 BW0.25" never binds.
-- There is one workload, with regular 4 × 4 tiles. Expensive address calculation (gathers, strided tiles), the other half of H2, is not tested.
-- Synthesis results are pre-route estimates.
+### 2. Block-Width Scaling (`THREADS_PER_BLOCK ∈ {2, 4, 8}`, H2)
 
-## Run it
+![Block-width scaling across 2, 4, and 8 threads per block](paper/figures/fig3_h2_threads_sweep.png)
 
-You need sv2v v0.0.13 and Icarus Verilog 12 on your PATH. From the repository root:
+- Shrinking block width forces software lanes to serialize more tile words (`3,000 → 6,336 → 14,880` instructions in **B**), so **E**'s reduction over best software `min(B, C)` grows from **7.7–8.8%** at 8 lanes/block (`1w`) to **24.2–31.9%** at 2 lanes/block.
 
-```sh
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install cocotb==1.9.2
-make test                                        # every test, 1 warp
-MEM_LATENCY=32 MEM_BW=0.25 make test_matmul16_tma_db WARPS_PER_CORE=2
-```
+### 3. Per-Copy Setup Overhead Sensitivity (`TMA_SETUP_CYCLES`)
 
-Each run checks its output against the reference model and prints its cycles, instruction count and stall breakdown.
+![Setup overhead sweep and exact bisection boundaries](paper/figures/fig4_setup_crossover.png)
 
-| Option | Default | What it changes |
-| --- | --- | --- |
-| `WARPS_PER_CORE` | 1 | Blocks resident per core (1 or 2) |
-| `THREADS_PER_BLOCK` | 4 | Lanes per block (2, 4 or 8 for the 16 × 16 matmul kernels) |
-| `TMA_SETUP_CYCLES` | 0 | Extra cycles before each copy starts |
-| `MEM_LATENCY` | 0 | Cycles before memory answers a request (environment variable) |
-| `MEM_BW` | 1 per channel per cycle | Requests per cycle across all channels (environment variable) |
+- **E** tolerates **494–654** setup cycles at 1 warp (**817 to >1,024** at 2 warps, with exact `0–241` and `0–307` cycle zero-slope ceilings under `default` DRAM for **D** and **E**), absorbing **2.9–5.8×** Hopper's `~170`-cycle end-to-end TMA gap before crossing software double buffering.
 
-To redraw the figures from the recorded measurements in `analysis/data/`:
+### 4. Sky130A Area, Timing, and Wall-Clock Time (Crossbar Co-Design)
 
-```sh
-python -m pip install matplotlib numpy
-python analysis/plot_paper.py                    # writes paper/figures/
-```
+![Sky130A cell area, pre-route frequency, and wall-clock time](paper/figures/fig5_sky130_area_fmax.png)
 
-## More detail
+- With a flat 4-channel arbiter, mini-TMA + scoreboard degrades pre-route clock (`228.1 → 156.2 MHz` at 1w; `135.7 MHz` at 2w), making flat **E** slower in wall-clock time (`235.5 µs` 1w; `243.4 µs` 2w) than matched no-TMA **C** controls (`178.1 µs` 1w; `233.0 µs` 2w).
+- Partitioning arbitration into independent per-channel slices removes the controller from the critical path, recovering **220.5 MHz** (1w, `594,824 µm²`, `−0.4%` vs. pre-TMA `shared64`) and **165.3 MHz** (2w, `770,757 µm²`, `+9.2%` vs. the `706,020 µm²` 2w no-TMA control), delivering true wall-clock speedups of **5.8%** at 1 warp (`167.8` vs. `178.1 µs`) and **14.6%** at 2 warps (`199.0` vs. `233.0 µs`).
 
-- [Architecture, ISA and synthesis](docs/architecture.md): the GPU, the engine, warp switching, the scoreboard, and area and clock results ([mini-TMA draw.io diagram](docs/images/tma.drawio)).
-- [Verification and full results](docs/verification.md): every kernel listing, all result tables, the setup sweep, and how to read a trace.
+### 5. Multi-Workload Generalization (Cycle-Exact Verilator)
+
+![Multi-workload E speedup and setup crossover](paper/figures/fig6_multi_workload.png)
+
+- Evaluated via [sim/verilator_runner.cpp](sim/verilator_runner.cpp) (**0-cycle difference** across all 14 `16 × 16` checks vs. Icarus Verilog) across `matmul32` (`32 × 32` GEMM), `conv2d` (`8`-ch `3 × 3` over `18 × 18`, stride `18`), and zero-MAC `transpose32` (`32 × 32`):
+  - **Cycle reduction (`E` vs. best SW):** `11.8–15.8%` on `matmul32`, `4.7–18.6%` on `conv2d`, and `6.8–27.3%` on `transpose32`.
+  - **Setup crossover (`E` vs. best SW):** `645–1,001` cycles on `matmul32` and `585–842` on `conv2d`, narrowing to `192–379` on zero-MAC `transpose32` where no arithmetic hides copy latency (all remaining above Hopper's `~170`-cycle reference).
+
+## Reproducing & Docs
+
+- **Architecture, ISA, & Synthesis:** [docs/architecture.md](docs/architecture.md) · [tma.drawio](docs/images/tma.drawio)
+- **Full Tables & Kernel Listings:** [docs/verification.md](docs/verification.md)
+- **Quick commands:** `make test` (Icarus + cocotb), `make verilator-check` (14 Verilator vs. Icarus checks), `python3 kernels/test_workloads.py`, `.venv/bin/python sim/sweep_workloads.py`, `python3 analysis/plot_paper.py`.

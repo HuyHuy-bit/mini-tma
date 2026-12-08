@@ -5,5 +5,6 @@ baseline16_itdiv,"16-bit, iterative DIV",20.0,346692.51,38271,4636,15.5788,10.88
 shared64,+ 64w shared/core (pre-TMA),20.0,597013.83,64895,6478,15.615,10.9559,228.05,110.57
 tma_sb_w1,1w + mini-TMA + scoreboard (flat),20.0,622238.03,64469,7531,13.5993,7.0266,156.23,77.08
 tma_sb_banked_w1,1w + mini-TMA + scoreboard (banked),20.0,594824.23,61158,7505,15.4644,11.2657,220.48,114.49
+notma_sb_banked_w2,"2w + SB, no TMA (banked control)",20.0,706019.63,71799,10003,13.8801,7.211,163.4,78.19
 tma_sb_w2,2w + mini-TMA + scoreboard (flat),20.0,829310.37,85029,11153,12.6317,4.918,135.72,66.3
 tma_sb_banked_w2,2w + mini-TMA + scoreboard (banked),20.0,770756.72,76452,11119,13.951,7.3045,165.32,78.77

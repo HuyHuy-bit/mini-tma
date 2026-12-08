@@ -114,6 +114,8 @@ Segment slopes (cycles per added setup cycle between consecutive measured points
 | 256 to 512 | 32.000 | 8.000 | 32.000 | 6.094 | 4.000 | 3.223 | 2.816 | 4.273 |
 | 512 to 1024 | 32.000 | 20.391 | 32.000 | 27.994 | 9.812 | 8.545 | 19.889 | 22.504 |
 
+At `WARPS_PER_CORE=2`, `default` (`B_T=4`), exact zero-slope setup ceilings are **0–241** cycles for `D` (constant `31,245` cycles before first rising to `31,247` at `TMA_SETUP_CYCLES=242`) and **0–307** cycles for `E` (constant `30,781` cycles before first rising to `30,783` at `TMA_SETUP_CYCLES=308`).
+
 Exact bisection boundaries (adjacent win/lose pairs; under `L32 BW0.25`, `E` and `2w D` can shift slightly non-monotonically with setup due to contention phase alignment, e.g., `1w E` `648 → 44,833` vs. `649 → 44,827` and `2w E` jumping from `37,275` at `817` to `39,739` at `818` past both `C` and `B`):
 
 - **1 warp, `default`:** D vs. B wins at **74** (35,384) and loses at **75** (35,416); D vs. C wins at **104** (36,344), ties at **105** (36,376), and loses at **106** (36,408). E vs. B wins at **533** (35,400), ties at **534** (35,408), and loses at **535** (35,416); E vs. C wins at **654** (36,368), ties at **655** (36,376), and loses at **656** (36,384).
@@ -157,6 +159,31 @@ Varying `THREADS_PER_BLOCK` keeps `threads = 64` and the 4 × 4 B tile fixed whi
 - **`THREADS_PER_BLOCK=2`, `L32 BW0.25`:** D vs. B wins at **263** (104,472) and loses at **264** (104,536); D vs. C wins at **303** (107,032) and loses at **304** (107,096). E vs. B wins at **901** (104,472) and loses at **902** (104,536); E vs. C wins at **941** (107,032) and loses at **942** (107,096).
 - **`THREADS_PER_BLOCK=8`, `default`:** D vs. B wins at **41** (17,106) and loses at **42** (17,130); D vs. C wins at **51** (17,224) and loses at **52** (17,240). E vs. B wins at **356** (17,121), ties at **357** (17,125), and loses at **358** (17,129); E vs. C wins at **381** (17,221), ties at **382** (17,225), and loses at **383** (17,229).
 - **`THREADS_PER_BLOCK=8`, `L32 BW0.25`:** D vs. B wins at **166** (28,244) and loses at **167** (28,261); D vs. C wins at **34** (26,138) and loses at **35** (26,239). E vs. C bracketed at **686** (26,194) / **687** (26,484); E vs. B wins at **981** (28,189) and loses at **982** (28,258).
+
+### Multi-Workload Suite (Verilator)
+
+To evaluate larger and more diverse regular-tile kernels without modifying the synthesized RTL, [sim/verilator_runner.cpp](../sim/verilator_runner.cpp) and [sim/run_verilator.py](../sim/run_verilator.py) replicate `test/helpers/dram.py` and the pre-`ReadOnly` cocotb memory sampling phase. Running `make verilator-check` verifies **0-cycle difference** across all 14 `16 × 16` gate checks (`B`/`C`/`D`/`E`, 1w/2w, `default`/`L32 BW0.25`, `TMA_SETUP_CYCLES=0`/`170`). Three additional 5-kernel (`A′`, `B`, `C`, `D`, `E`) workloads live in [kernels/workloads.py](../kernels/workloads.py) (`<= 256` program words, `< 32` shared words/warp):
+
+- **`matmul32` (256 threads, `32 × 32` GEMM):** 41,984 data requests for `A′`; 17,408 for `B`–`E`; dynamic instructions `A′=41,088`, `B=48,832`, `C=51,200`, `D=42,880`, `E=42,816`.
+- **`conv2d` (256 threads, `8`-ch `3 × 3` over `18 × 18`, stride `18`):** 42,624 data requests for `A′`; 24,576 for `B`–`E`; dynamic instructions `A′=34,048`, `B=42,112`, `C=44,032`, `D=35,840`, `E=35,584`.
+- **`transpose32` (64 threads, `32 × 32` blocked transpose, `0` MACs):** 2,048 data requests for `A′`–`E`; dynamic instructions `A′=1,680`, `B=2,592`, `C=2,832`, `D=1,792`, `E=1,904`.
+
+| Workload | Warps | Setting | A′ | B | C | D | E | E vs. best SW | E crossover (win/lose) |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `matmul32` | 1 | `default` | 227,656 | 270,792 | 283,816 | 250,600 | 238,216 | −12.0% | 834 / 835 (`B`) |
+| `matmul32` | 1 | `L32 BW0.25` | 463,421 | 331,263 | 305,826 | 326,819 | 269,891 | −11.8% | 645 / 646 (`C`) |
+| `matmul32` | 2 | `default` | 226,713 | 269,849 | 282,873 | 237,369 | 236,793 | −12.2% | 1,001 / 1,002 (`B`) |
+| `matmul32` | 2 | `L32 BW0.25` | 420,605 | 287,902 | 289,593 | 251,627 | 245,723 | −14.7% | 845 / 846 (`B`) |
+| `conv2d` | 1 | `default` | 190,344 | 234,152 | 244,712 | 212,200 | 198,760 | −15.1% | 697 / 698 (`B`) |
+| `conv2d` | 1 | `L32 BW0.25` | 393,281 | 303,139 | 320,157 | 297,385 | 277,384 | −8.5% | 585 / 586 (`B`) |
+| `conv2d` | 2 | `default` | 190,073 | 233,881 | 244,441 | 199,641 | 198,009 | −15.3% | 842 / 843 (`B`) |
+| `conv2d` | 2 | `L32 BW0.25` | 372,304 | 280,200 | 285,265 | 273,520 | 266,908 | −4.7% | 777 / 778 (`B`) |
+| `transpose32` | 1 | `default` | 10,432 | 15,448 | 16,768 | 12,616 | 11,824 | −23.5% | 287 / 288 (`B`) |
+| `transpose32` | 1 | `L32 BW0.25` | 23,335 | 26,605 | 27,349 | 25,619 | 22,698 | −14.7% | 257 / 258 (`B`) |
+| `transpose32` | 2 | `default` | 9,525 | 14,541 | 15,861 | 10,173 | 10,765 | −26.0% | 379 / 380 (`B`) |
+| `transpose32` | 2 | `L32 BW0.25` | 21,235 | 22,122 | 22,880 | 21,190 | 20,614 | −6.8% | 192 / 193 (`B`) |
+
+Full 5-DRAM sweep and `D`/`E` bisection CSVs are in [analysis/data/workloads_sweep.csv](../analysis/data/workloads_sweep.csv) and [analysis/data/workloads_bisection.csv](../analysis/data/workloads_bisection.csv).
 
 ## Kernel listings
 

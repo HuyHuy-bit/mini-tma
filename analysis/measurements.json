@@ -3271,6 +3271,18 @@
       "ss_mhz": 114.49
     },
     {
+      "tag": "notma_sb_banked_w2",
+      "label": "2w + SB, no TMA (banked control)",
+      "clock_period_ns": 20.0,
+      "cell_area_um2": 706019.63,
+      "cells": 71799,
+      "flops": 10003,
+      "ws_tt_ns": 13.8801,
+      "ws_ss_ns": 7.211,
+      "tt_mhz": 163.4,
+      "ss_mhz": 78.19
+    },
+    {
       "tag": "tma_sb_w2",
       "label": "2w + mini-TMA + scoreboard (flat)",
       "clock_period_ns": 20.0,
@@ -3294,5 +3306,606 @@
       "tt_mhz": 165.32,
       "ss_mhz": 78.77
     }
-  ]
+  ],
+  "multi_workload": {
+    "simulator": "verilator_cycle_exact_vs_iverilog",
+    "workloads": {
+      "matmul32": {
+        "threads": 256,
+        "prog_words": {
+          "A_prime": 110,
+          "B": 126,
+          "C": 244,
+          "D": 117,
+          "E": 199
+        },
+        "instructions": {
+          "A_prime": 41088,
+          "B": 48832,
+          "C": 51200,
+          "D": 42880,
+          "E": 42816
+        },
+        "requests": {
+          "A_prime": 41984,
+          "B": 17408,
+          "C": 17408,
+          "D": 17408,
+          "E": 17408
+        },
+        "warps": {
+          "1w": {
+            "default": {
+              "A_prime": 227656,
+              "B": 270792,
+              "C": 283816,
+              "D": 250600,
+              "E": 238216,
+              "best_sw": 270792,
+              "e_vs_best_sw_pct": -12.03
+            },
+            "L8": {
+              "A_prime": 274734,
+              "B": 278029,
+              "C": 285565,
+              "D": 265934,
+              "E": 241006,
+              "best_sw": 278029,
+              "e_vs_best_sw_pct": -13.32
+            },
+            "BW0.5": {
+              "A_prime": 253128,
+              "B": 277832,
+              "C": 285480,
+              "D": 254056,
+              "E": 239432,
+              "best_sw": 277832,
+              "e_vs_best_sw_pct": -13.82
+            },
+            "L8_BW0.25": {
+              "A_prime": 314159,
+              "B": 291729,
+              "C": 288625,
+              "D": 271055,
+              "E": 242991,
+              "best_sw": 288625,
+              "e_vs_best_sw_pct": -15.81
+            },
+            "L32_BW0.25": {
+              "A_prime": 463421,
+              "B": 331263,
+              "C": 305826,
+              "D": 326819,
+              "E": 269891,
+              "best_sw": 305826,
+              "e_vs_best_sw_pct": -11.75
+            }
+          },
+          "2w": {
+            "default": {
+              "A_prime": 226713,
+              "B": 269849,
+              "C": 282873,
+              "D": 237369,
+              "E": 236793,
+              "best_sw": 269849,
+              "e_vs_best_sw_pct": -12.25
+            },
+            "L8": {
+              "A_prime": 238439,
+              "B": 273988,
+              "C": 284068,
+              "D": 238104,
+              "E": 237507,
+              "best_sw": 273988,
+              "e_vs_best_sw_pct": -13.31
+            },
+            "BW0.5": {
+              "A_prime": 234937,
+              "B": 271929,
+              "C": 283161,
+              "D": 237385,
+              "E": 236809,
+              "best_sw": 271929,
+              "e_vs_best_sw_pct": -12.92
+            },
+            "L8_BW0.25": {
+              "A_prime": 252386,
+              "B": 273838,
+              "C": 284041,
+              "D": 238866,
+              "E": 238817,
+              "best_sw": 273838,
+              "e_vs_best_sw_pct": -12.79
+            },
+            "L32_BW0.25": {
+              "A_prime": 420605,
+              "B": 287902,
+              "C": 289593,
+              "D": 251627,
+              "E": 245723,
+              "best_sw": 287902,
+              "e_vs_best_sw_pct": -14.65
+            }
+          }
+        }
+      },
+      "conv2d": {
+        "threads": 256,
+        "prog_words": {
+          "A_prime": 112,
+          "B": 126,
+          "C": 227,
+          "D": 112,
+          "E": 179
+        },
+        "instructions": {
+          "A_prime": 34048,
+          "B": 42112,
+          "C": 44032,
+          "D": 35840,
+          "E": 35584
+        },
+        "requests": {
+          "A_prime": 37120,
+          "B": 26880,
+          "C": 26880,
+          "D": 26880,
+          "E": 26880
+        },
+        "warps": {
+          "1w": {
+            "default": {
+              "A_prime": 190344,
+              "B": 234152,
+              "C": 244712,
+              "D": 212200,
+              "E": 198760,
+              "best_sw": 234152,
+              "e_vs_best_sw_pct": -15.11
+            },
+            "L8": {
+              "A_prime": 197838,
+              "B": 240717,
+              "C": 245789,
+              "D": 226862,
+              "E": 200878,
+              "best_sw": 240717,
+              "e_vs_best_sw_pct": -16.55
+            },
+            "BW0.5": {
+              "A_prime": 190568,
+              "B": 240520,
+              "C": 245704,
+              "D": 214984,
+              "E": 199304,
+              "best_sw": 240520,
+              "e_vs_best_sw_pct": -17.14
+            },
+            "L8_BW0.25": {
+              "A_prime": 232014,
+              "B": 253265,
+              "C": 247697,
+              "D": 230831,
+              "E": 201711,
+              "best_sw": 247697,
+              "e_vs_best_sw_pct": -18.57
+            },
+            "L32_BW0.25": {
+              "A_prime": 393281,
+              "B": 303139,
+              "C": 320157,
+              "D": 297385,
+              "E": 277384,
+              "best_sw": 303139,
+              "e_vs_best_sw_pct": -8.5
+            }
+          },
+          "2w": {
+            "default": {
+              "A_prime": 190073,
+              "B": 233881,
+              "C": 244441,
+              "D": 199641,
+              "E": 198009,
+              "best_sw": 233881,
+              "e_vs_best_sw_pct": -15.34
+            },
+            "L8": {
+              "A_prime": 196913,
+              "B": 238339,
+              "C": 245565,
+              "D": 199711,
+              "E": 198079,
+              "best_sw": 238339,
+              "e_vs_best_sw_pct": -16.89
+            },
+            "BW0.5": {
+              "A_prime": 190089,
+              "B": 235961,
+              "C": 244729,
+              "D": 199657,
+              "E": 198025,
+              "best_sw": 235961,
+              "e_vs_best_sw_pct": -16.08
+            },
+            "L8_BW0.25": {
+              "A_prime": 208828,
+              "B": 237063,
+              "C": 245055,
+              "D": 199833,
+              "E": 199155,
+              "best_sw": 237063,
+              "e_vs_best_sw_pct": -15.99
+            },
+            "L32_BW0.25": {
+              "A_prime": 372304,
+              "B": 280200,
+              "C": 285265,
+              "D": 273520,
+              "E": 266908,
+              "best_sw": 280200,
+              "e_vs_best_sw_pct": -4.74
+            }
+          }
+        }
+      },
+      "transpose32": {
+        "threads": 64,
+        "prog_words": {
+          "A_prime": 42,
+          "B": 57,
+          "C": 120,
+          "D": 46,
+          "E": 75
+        },
+        "instructions": {
+          "A_prime": 1680,
+          "B": 2592,
+          "C": 2832,
+          "D": 1792,
+          "E": 1904
+        },
+        "requests": {
+          "A_prime": 2048,
+          "B": 2048,
+          "C": 2048,
+          "D": 2048,
+          "E": 2048
+        },
+        "warps": {
+          "1w": {
+            "default": {
+              "A_prime": 10432,
+              "B": 15448,
+              "C": 16768,
+              "D": 12616,
+              "E": 11824,
+              "best_sw": 15448,
+              "e_vs_best_sw_pct": -23.46
+            },
+            "L8": {
+              "A_prime": 12222,
+              "B": 17197,
+              "C": 17971,
+              "D": 15334,
+              "E": 13841,
+              "best_sw": 17197,
+              "e_vs_best_sw_pct": -19.52
+            },
+            "BW0.5": {
+              "A_prime": 11328,
+              "B": 17112,
+              "C": 17856,
+              "D": 13832,
+              "E": 12784,
+              "best_sw": 17112,
+              "e_vs_best_sw_pct": -25.29
+            },
+            "L8_BW0.25": {
+              "A_prime": 13855,
+              "B": 20209,
+              "C": 19887,
+              "D": 17319,
+              "E": 14927,
+              "best_sw": 19887,
+              "e_vs_best_sw_pct": -24.94
+            },
+            "L32_BW0.25": {
+              "A_prime": 23335,
+              "B": 26605,
+              "C": 27349,
+              "D": 25619,
+              "E": 22698,
+              "best_sw": 26605,
+              "e_vs_best_sw_pct": -14.69
+            }
+          },
+          "2w": {
+            "default": {
+              "A_prime": 9525,
+              "B": 14541,
+              "C": 15861,
+              "D": 10173,
+              "E": 10765,
+              "best_sw": 14541,
+              "e_vs_best_sw_pct": -25.97
+            },
+            "L8": {
+              "A_prime": 10824,
+              "B": 14801,
+              "C": 16039,
+              "D": 11385,
+              "E": 11052,
+              "best_sw": 14801,
+              "e_vs_best_sw_pct": -25.33
+            },
+            "BW0.5": {
+              "A_prime": 9525,
+              "B": 14801,
+              "C": 15929,
+              "D": 10225,
+              "E": 10765,
+              "best_sw": 14801,
+              "e_vs_best_sw_pct": -27.27
+            },
+            "L8_BW0.25": {
+              "A_prime": 12759,
+              "B": 14853,
+              "C": 16539,
+              "D": 11983,
+              "E": 10949,
+              "best_sw": 14853,
+              "e_vs_best_sw_pct": -26.28
+            },
+            "L32_BW0.25": {
+              "A_prime": 21235,
+              "B": 22122,
+              "C": 22880,
+              "D": 21190,
+              "E": 20614,
+              "best_sw": 22122,
+              "e_vs_best_sw_pct": -6.82
+            }
+          }
+        }
+      }
+    },
+    "bisection_vs_best_sw": {
+      "matmul32": {
+        "1w": {
+          "default": {
+            "D": {
+              "vs": "best_sw(B)",
+              "target_cycles": 270792,
+              "win_setup": 78,
+              "win_cycles": 270568,
+              "lose_setup": 79,
+              "lose_cycles": 270824
+            },
+            "E": {
+              "vs": "best_sw(B)",
+              "target_cycles": 270792,
+              "win_setup": 834,
+              "win_cycles": 270536,
+              "lose_setup": 835,
+              "lose_cycles": 270792
+            }
+          },
+          "L32_BW0.25": {
+            "D": {
+              "vs": "best_sw(C)",
+              "target_cycles": 305826,
+              "win_setup": -1,
+              "win_cycles": null,
+              "lose_setup": 0,
+              "lose_cycles": 326819
+            },
+            "E": {
+              "vs": "best_sw(C)",
+              "target_cycles": 305826,
+              "win_setup": 645,
+              "win_cycles": 288632,
+              "lose_setup": 646,
+              "lose_cycles": 307491
+            }
+          }
+        },
+        "2w": {
+          "default": {
+            "D": {
+              "vs": "best_sw(B)",
+              "target_cycles": 269849,
+              "win_setup": 912,
+              "win_cycles": 269806,
+              "lose_setup": 913,
+              "lose_cycles": 270220
+            },
+            "E": {
+              "vs": "best_sw(B)",
+              "target_cycles": 269849,
+              "win_setup": 1001,
+              "win_cycles": 269833,
+              "lose_setup": 1002,
+              "lose_cycles": 270100
+            }
+          },
+          "L32_BW0.25": {
+            "D": {
+              "vs": "best_sw(B)",
+              "target_cycles": 287902,
+              "win_setup": 759,
+              "win_cycles": 287670,
+              "lose_setup": 760,
+              "lose_cycles": 287926
+            },
+            "E": {
+              "vs": "best_sw(B)",
+              "target_cycles": 287902,
+              "win_setup": 845,
+              "win_cycles": 280154,
+              "lose_setup": 846,
+              "lose_cycles": 303615
+            }
+          }
+        }
+      },
+      "conv2d": {
+        "1w": {
+          "default": {
+            "D": {
+              "vs": "best_sw(B)",
+              "target_cycles": 234152,
+              "win_setup": 85,
+              "win_cycles": 233960,
+              "lose_setup": 86,
+              "lose_cycles": 234216
+            },
+            "E": {
+              "vs": "best_sw(B)",
+              "target_cycles": 234152,
+              "win_setup": 697,
+              "win_cycles": 234024,
+              "lose_setup": 698,
+              "lose_cycles": 234280
+            }
+          },
+          "L32_BW0.25": {
+            "D": {
+              "vs": "best_sw(B)",
+              "target_cycles": 303139,
+              "win_setup": 22,
+              "win_cycles": 303017,
+              "lose_setup": 23,
+              "lose_cycles": 303273
+            },
+            "E": {
+              "vs": "best_sw(B)",
+              "target_cycles": 303139,
+              "win_setup": 585,
+              "win_cycles": 303113,
+              "lose_setup": 586,
+              "lose_cycles": 303145
+            }
+          }
+        },
+        "2w": {
+          "default": {
+            "D": {
+              "vs": "best_sw(B)",
+              "target_cycles": 233881,
+              "win_setup": 765,
+              "win_cycles": 233770,
+              "lose_setup": 766,
+              "lose_cycles": 234010
+            },
+            "E": {
+              "vs": "best_sw(B)",
+              "target_cycles": 233881,
+              "win_setup": 842,
+              "win_cycles": 232057,
+              "lose_setup": 843,
+              "lose_cycles": 234299
+            }
+          },
+          "L32_BW0.25": {
+            "D": {
+              "vs": "best_sw(B)",
+              "target_cycles": 280200,
+              "win_setup": 748,
+              "win_cycles": 280056,
+              "lose_setup": 749,
+              "lose_cycles": 280281
+            },
+            "E": {
+              "vs": "best_sw(B)",
+              "target_cycles": 280200,
+              "win_setup": 777,
+              "win_cycles": 279644,
+              "lose_setup": 778,
+              "lose_cycles": 283220
+            }
+          }
+        }
+      },
+      "transpose32": {
+        "1w": {
+          "default": {
+            "D": {
+              "vs": "best_sw(B)",
+              "target_cycles": 15448,
+              "win_setup": 88,
+              "win_cycles": 15432,
+              "lose_setup": 89,
+              "lose_cycles": 15464
+            },
+            "E": {
+              "vs": "best_sw(B)",
+              "target_cycles": 15448,
+              "win_setup": 287,
+              "win_cycles": 15416,
+              "lose_setup": 288,
+              "lose_cycles": 15448
+            }
+          },
+          "L32_BW0.25": {
+            "D": {
+              "vs": "best_sw(B)",
+              "target_cycles": 26605,
+              "win_setup": 30,
+              "win_cycles": 26579,
+              "lose_setup": 31,
+              "lose_cycles": 26611
+            },
+            "E": {
+              "vs": "best_sw(B)",
+              "target_cycles": 26605,
+              "win_setup": 257,
+              "win_cycles": 26600,
+              "lose_setup": 258,
+              "lose_cycles": 26955
+            }
+          }
+        },
+        "2w": {
+          "default": {
+            "D": {
+              "vs": "best_sw(B)",
+              "target_cycles": 14541,
+              "win_setup": 352,
+              "win_cycles": 14523,
+              "lose_setup": 353,
+              "lose_cycles": 14549
+            },
+            "E": {
+              "vs": "best_sw(B)",
+              "target_cycles": 14541,
+              "win_setup": 379,
+              "win_cycles": 14510,
+              "lose_setup": 380,
+              "lose_cycles": 14542
+            }
+          },
+          "L32_BW0.25": {
+            "D": {
+              "vs": "best_sw(B)",
+              "target_cycles": 22122,
+              "win_setup": 51,
+              "win_cycles": 22030,
+              "lose_setup": 52,
+              "lose_cycles": 22217
+            },
+            "E": {
+              "vs": "best_sw(B)",
+              "target_cycles": 22122,
+              "win_setup": 192,
+              "win_cycles": 22111,
+              "lose_setup": 193,
+              "lose_cycles": 22335
+            }
+          }
+        }
+      }
+    }
+  }
 }

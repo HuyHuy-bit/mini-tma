@@ -1,4 +1,4 @@
-.PHONY: compile test unit_%
+.PHONY: compile test unit_% verilator-check
 .NOTPARALLEL:
 .DEFAULT_GOAL := compile
 
@@ -41,6 +41,9 @@ compile: | build
 
 compile_%: | build
 	sv2v -w build/$*.v src/$*.sv
+
+verilator-check: compile
+	$(CURDIR)/.venv/bin/python sim/verify_gate.py
 
 show_%: %.vcd %.gtkw
 	gtkwave $^
