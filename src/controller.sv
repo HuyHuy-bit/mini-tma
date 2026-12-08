@@ -2,6 +2,7 @@
 `timescale 1ns/1ns
 
 // Arbitrate fetcher or LSU requests across external memory channels.
+// Each channel independently serves consumers c where (c % NUM_CHANNELS) == ch.
 module controller #(
     parameter ADDR_BITS = 8,
     parameter DATA_BITS = 16,
@@ -13,167 +14,168 @@ module controller #(
     input wire reset,
 
     // Consumer Interface (Fetchers / LSUs)
-    input reg [NUM_CONSUMERS-1:0] consumer_read_valid,
-    input reg [ADDR_BITS-1:0] consumer_read_address [NUM_CONSUMERS-1:0],
-    output reg [NUM_CONSUMERS-1:0] consumer_read_ready,
-    output reg [DATA_BITS-1:0] consumer_read_data [NUM_CONSUMERS-1:0],
-    input reg [NUM_CONSUMERS-1:0] consumer_write_valid,
-    input reg [ADDR_BITS-1:0] consumer_write_address [NUM_CONSUMERS-1:0],
-    input reg [DATA_BITS-1:0] consumer_write_data [NUM_CONSUMERS-1:0],
-    output reg [NUM_CONSUMERS-1:0] consumer_write_ready,
+    input wire [NUM_CONSUMERS-1:0] consumer_read_valid,
+    input wire [ADDR_BITS-1:0] consumer_read_address [NUM_CONSUMERS-1:0],
+    output wire [NUM_CONSUMERS-1:0] consumer_read_ready,
+    output wire [DATA_BITS-1:0] consumer_read_data [NUM_CONSUMERS-1:0],
+    input wire [NUM_CONSUMERS-1:0] consumer_write_valid,
+    input wire [ADDR_BITS-1:0] consumer_write_address [NUM_CONSUMERS-1:0],
+    input wire [DATA_BITS-1:0] consumer_write_data [NUM_CONSUMERS-1:0],
+    output wire [NUM_CONSUMERS-1:0] consumer_write_ready,
 
     // Memory Interface (Data / Program)
-    output reg [NUM_CHANNELS-1:0] mem_read_valid,
-    output reg [ADDR_BITS-1:0] mem_read_address [NUM_CHANNELS-1:0],
-    input reg [NUM_CHANNELS-1:0] mem_read_ready,
-    input reg [DATA_BITS-1:0] mem_read_data [NUM_CHANNELS-1:0],
-    output reg [NUM_CHANNELS-1:0] mem_write_valid,
-    output reg [ADDR_BITS-1:0] mem_write_address [NUM_CHANNELS-1:0],
-    output reg [DATA_BITS-1:0] mem_write_data [NUM_CHANNELS-1:0],
-    input reg [NUM_CHANNELS-1:0] mem_write_ready
+    output wire [NUM_CHANNELS-1:0] mem_read_valid,
+    output wire [ADDR_BITS-1:0] mem_read_address [NUM_CHANNELS-1:0],
+    input wire [NUM_CHANNELS-1:0] mem_read_ready,
+    input wire [DATA_BITS-1:0] mem_read_data [NUM_CHANNELS-1:0],
+    output wire [NUM_CHANNELS-1:0] mem_write_valid,
+    output wire [ADDR_BITS-1:0] mem_write_address [NUM_CHANNELS-1:0],
+    output wire [DATA_BITS-1:0] mem_write_data [NUM_CHANNELS-1:0],
+    input wire [NUM_CHANNELS-1:0] mem_write_ready
 );
     localparam IDLE = 3'b000,
         READ_WAITING = 3'b010,
         WRITE_WAITING = 3'b011,
         READ_RELAYING = 3'b100,
         WRITE_RELAYING = 3'b101;
-    localparam CONSUMER_BITS = (NUM_CONSUMERS > 1) ? $clog2(NUM_CONSUMERS) : 1;
-    localparam TREE_LEAVES = 1 << CONSUMER_BITS;
 
-    reg [2:0] controller_state [NUM_CHANNELS-1:0];
-    reg [CONSUMER_BITS-1:0] current_consumer [NUM_CHANNELS-1:0];
-    reg [NUM_CONSUMERS-1:0] channel_serving_consumer;
-
-    // Chain consumer claims across channels using a balanced priority tree per channel.
-    wire [NUM_CHANNELS:0][NUM_CONSUMERS-1:0] claimed;
-    wire [NUM_CHANNELS-1:0] grant_valid;
-    wire [CONSUMER_BITS-1:0] grant_idx [NUM_CHANNELS-1:0];
-    wire [NUM_CHANNELS-1:0] grant_is_write;
-
-    assign claimed[0] = channel_serving_consumer;
-
-    genvar ch, node, leaf;
+    genvar ch, s, leaf, node;
     generate
-        for (ch = 0; ch < NUM_CHANNELS; ch = ch + 1) begin : channel_arb
-            wire [NUM_CONSUMERS-1:0] cur_claimed = claimed[ch];
-            wire [2:0] ch_state = controller_state[ch];
-            wire [CONSUMER_BITS-1:0] ch_consumer = current_consumer[ch];
-            wire [2*TREE_LEAVES-1:1] tree_valid;
-            wire [CONSUMER_BITS-1:0] tree_idx [2*TREE_LEAVES-1:1];
+        for (ch = 0; ch < NUM_CHANNELS; ch = ch + 1) begin : channel_slice
+            localparam int SLICE_CONSUMERS = (NUM_CONSUMERS > ch)
+                ? ((NUM_CONSUMERS - 1 - ch) / NUM_CHANNELS + 1)
+                : 0;
 
-            for (leaf = 0; leaf < TREE_LEAVES; leaf = leaf + 1) begin : leaves
-                if (leaf < NUM_CONSUMERS) begin : active_leaf
-                    wire req_write = (WRITE_ENABLE != 0) && consumer_write_valid[leaf];
-                    assign tree_valid[TREE_LEAVES + leaf] = !cur_claimed[leaf]
-                        && (consumer_read_valid[leaf] || req_write);
-                end else begin : pad_leaf
-                    assign tree_valid[TREE_LEAVES + leaf] = 1'b0;
+            if (SLICE_CONSUMERS == 0) begin : empty_slice
+                assign mem_read_valid[ch] = 1'b0;
+                assign mem_read_address[ch] = {ADDR_BITS{1'b0}};
+                assign mem_write_valid[ch] = 1'b0;
+                assign mem_write_address[ch] = {ADDR_BITS{1'b0}};
+                assign mem_write_data[ch] = {DATA_BITS{1'b0}};
+            end else begin : active_slice
+                localparam int SLICE_BITS = (SLICE_CONSUMERS > 1) ? $clog2(SLICE_CONSUMERS) : 1;
+                localparam int TREE_LEAVES = 1 << SLICE_BITS;
+
+                wire [SLICE_CONSUMERS-1:0] slice_rd_valid;
+                wire [ADDR_BITS-1:0] slice_rd_addr [SLICE_CONSUMERS-1:0];
+                wire [SLICE_CONSUMERS-1:0] slice_wr_valid;
+                wire [ADDR_BITS-1:0] slice_wr_addr [SLICE_CONSUMERS-1:0];
+                wire [DATA_BITS-1:0] slice_wr_data [SLICE_CONSUMERS-1:0];
+
+                reg [2:0] ch_state;
+                reg [SLICE_BITS-1:0] cur_slot;
+                reg ch_mem_rd_valid;
+                reg [ADDR_BITS-1:0] ch_mem_rd_addr;
+                reg ch_mem_wr_valid;
+                reg [ADDR_BITS-1:0] ch_mem_wr_addr;
+                reg [DATA_BITS-1:0] ch_mem_wr_data;
+                reg [SLICE_CONSUMERS-1:0] ch_rd_ready;
+                reg [DATA_BITS-1:0] ch_rd_data [SLICE_CONSUMERS-1:0];
+                reg [SLICE_CONSUMERS-1:0] ch_wr_ready;
+
+                for (s = 0; s < SLICE_CONSUMERS; s = s + 1) begin : map_slice
+                    localparam int GIDX = s * NUM_CHANNELS + ch;
+                    assign slice_rd_valid[s] = consumer_read_valid[GIDX];
+                    assign slice_rd_addr[s] = consumer_read_address[GIDX];
+                    assign slice_wr_valid[s] = (WRITE_ENABLE != 0) && consumer_write_valid[GIDX];
+                    assign slice_wr_addr[s] = consumer_write_address[GIDX];
+                    assign slice_wr_data[s] = consumer_write_data[GIDX];
+                    assign consumer_read_ready[GIDX] = ch_rd_ready[s];
+                    assign consumer_read_data[GIDX] = ch_rd_data[s];
+                    assign consumer_write_ready[GIDX] = ch_wr_ready[s];
                 end
-                assign tree_idx[TREE_LEAVES + leaf] = CONSUMER_BITS'(leaf);
-            end
 
-            for (node = 1; node < TREE_LEAVES; node = node + 1) begin : merge
-                assign tree_valid[node] = tree_valid[2*node] | tree_valid[2*node + 1];
-                assign tree_idx[node] = tree_valid[2*node] ? tree_idx[2*node] : tree_idx[2*node + 1];
-            end
+                assign mem_read_valid[ch] = ch_mem_rd_valid;
+                assign mem_read_address[ch] = ch_mem_rd_addr;
+                assign mem_write_valid[ch] = ch_mem_wr_valid;
+                assign mem_write_address[ch] = ch_mem_wr_addr;
+                assign mem_write_data[ch] = ch_mem_wr_data;
 
-            wire ch_grant_valid = tree_valid[1];
-            wire [CONSUMER_BITS-1:0] ch_grant_idx = tree_idx[1];
-            wire ch_read_rel = !consumer_read_valid[ch_consumer];
-            wire ch_write_rel = (WRITE_ENABLE != 0) && !consumer_write_valid[ch_consumer];
+                // Balanced binary priority tree over this channel's disjoint consumers.
+                wire [2*TREE_LEAVES-1:1] tree_valid;
+                wire [SLICE_BITS-1:0] tree_idx [2*TREE_LEAVES-1:1];
 
-            assign grant_valid[ch] = ch_grant_valid;
-            assign grant_idx[ch] = ch_grant_idx;
-            assign grant_is_write[ch] = (WRITE_ENABLE != 0) && !consumer_read_valid[ch_grant_idx];
-
-            reg [NUM_CONSUMERS-1:0] next_claimed;
-            always @(*) begin
-                next_claimed = cur_claimed;
-                if (ch_state == IDLE) begin
-                    if (ch_grant_valid) begin
-                        next_claimed[ch_grant_idx] = 1'b1;
+                for (leaf = 0; leaf < TREE_LEAVES; leaf = leaf + 1) begin : leaves
+                    if (leaf < SLICE_CONSUMERS) begin : active_leaf
+                        assign tree_valid[TREE_LEAVES + leaf] = slice_rd_valid[leaf] || slice_wr_valid[leaf];
+                    end else begin : pad_leaf
+                        assign tree_valid[TREE_LEAVES + leaf] = 1'b0;
                     end
-                end else if (ch_state == READ_RELAYING) begin
-                    if (ch_read_rel) begin
-                        next_claimed[ch_consumer] = 1'b0;
-                    end
-                end else if ((WRITE_ENABLE != 0) && ch_state == WRITE_RELAYING) begin
-                    if (ch_write_rel) begin
-                        next_claimed[ch_consumer] = 1'b0;
+                    assign tree_idx[TREE_LEAVES + leaf] = SLICE_BITS'(leaf);
+                end
+
+                for (node = 1; node < TREE_LEAVES; node = node + 1) begin : merge
+                    assign tree_valid[node] = tree_valid[2*node] | tree_valid[2*node + 1];
+                    assign tree_idx[node] = tree_valid[2*node] ? tree_idx[2*node] : tree_idx[2*node + 1];
+                end
+
+                wire grant_valid = tree_valid[1];
+                wire [SLICE_BITS-1:0] grant_idx = tree_idx[1];
+                wire grant_is_write = (WRITE_ENABLE != 0) && !slice_rd_valid[grant_idx];
+
+                always @(posedge clk) begin
+                    if (reset) begin
+                        ch_state <= IDLE;
+                        cur_slot <= 0;
+                        ch_mem_rd_valid <= 0;
+                        ch_mem_rd_addr <= 0;
+                        ch_mem_wr_valid <= 0;
+                        ch_mem_wr_addr <= 0;
+                        ch_mem_wr_data <= 0;
+                        ch_rd_ready <= 0;
+                        ch_wr_ready <= 0;
+                        for (int idx = 0; idx < SLICE_CONSUMERS; idx = idx + 1) begin
+                            ch_rd_data[idx] <= 0;
+                        end
+                    end else begin
+                        case (ch_state)
+                            IDLE: begin
+                                if (grant_valid) begin
+                                    cur_slot <= grant_idx;
+                                    if (grant_is_write) begin
+                                        ch_mem_wr_valid <= 1;
+                                        ch_mem_wr_addr <= slice_wr_addr[grant_idx];
+                                        ch_mem_wr_data <= slice_wr_data[grant_idx];
+                                        ch_state <= WRITE_WAITING;
+                                    end else begin
+                                        ch_mem_rd_valid <= 1;
+                                        ch_mem_rd_addr <= slice_rd_addr[grant_idx];
+                                        ch_state <= READ_WAITING;
+                                    end
+                                end
+                            end
+                            READ_WAITING: begin
+                                if (mem_read_ready[ch]) begin
+                                    ch_mem_rd_valid <= 0;
+                                    ch_rd_ready[cur_slot] <= 1;
+                                    ch_rd_data[cur_slot] <= mem_read_data[ch];
+                                    ch_state <= READ_RELAYING;
+                                end
+                            end
+                            WRITE_WAITING: begin
+                                if (WRITE_ENABLE && mem_write_ready[ch]) begin
+                                    ch_mem_wr_valid <= 0;
+                                    ch_wr_ready[cur_slot] <= 1;
+                                    ch_state <= WRITE_RELAYING;
+                                end
+                            end
+                            READ_RELAYING: begin
+                                if (!slice_rd_valid[cur_slot]) begin
+                                    ch_rd_ready[cur_slot] <= 0;
+                                    ch_state <= IDLE;
+                                end
+                            end
+                            WRITE_RELAYING: begin
+                                if (WRITE_ENABLE && !slice_wr_valid[cur_slot]) begin
+                                    ch_wr_ready[cur_slot] <= 0;
+                                    ch_state <= IDLE;
+                                end
+                            end
+                            default: ;
+                        endcase
                     end
                 end
             end
-            assign claimed[ch + 1] = next_claimed;
         end
     endgenerate
-
-    always @(posedge clk) begin
-        if (reset) begin
-            mem_read_valid <= 0;
-            mem_write_valid <= 0;
-            consumer_read_ready <= 0;
-            consumer_write_ready <= 0;
-            for (int c = 0; c < NUM_CONSUMERS; c = c + 1) begin
-                consumer_read_data[c] <= 0;
-            end
-            for (int i = 0; i < NUM_CHANNELS; i = i + 1) begin
-                mem_read_address[i] <= 0;
-                mem_write_address[i] <= 0;
-                mem_write_data[i] <= 0;
-                current_consumer[i] <= 0;
-                controller_state[i] <= IDLE;
-            end
-            channel_serving_consumer <= 0;
-        end else begin
-            channel_serving_consumer <= claimed[NUM_CHANNELS];
-            for (int i = 0; i < NUM_CHANNELS; i = i + 1) begin
-                case (controller_state[i])
-                    IDLE: begin
-                        if (grant_valid[i]) begin
-                            current_consumer[i] <= grant_idx[i];
-                            if (WRITE_ENABLE && grant_is_write[i]) begin
-                                mem_write_valid[i] <= 1;
-                                mem_write_address[i] <= consumer_write_address[grant_idx[i]];
-                                mem_write_data[i] <= consumer_write_data[grant_idx[i]];
-                                controller_state[i] <= WRITE_WAITING;
-                            end else begin
-                                mem_read_valid[i] <= 1;
-                                mem_read_address[i] <= consumer_read_address[grant_idx[i]];
-                                controller_state[i] <= READ_WAITING;
-                            end
-                        end
-                    end
-                    READ_WAITING: begin
-                        if (mem_read_ready[i]) begin
-                            mem_read_valid[i] <= 0;
-                            consumer_read_ready[current_consumer[i]] <= 1;
-                            consumer_read_data[current_consumer[i]] <= mem_read_data[i];
-                            controller_state[i] <= READ_RELAYING;
-                        end
-                    end
-                    WRITE_WAITING: begin
-                        if (WRITE_ENABLE && mem_write_ready[i]) begin
-                            mem_write_valid[i] <= 0;
-                            consumer_write_ready[current_consumer[i]] <= 1;
-                            controller_state[i] <= WRITE_RELAYING;
-                        end
-                    end
-                    // Hold ready until the consumer drops valid.
-                    READ_RELAYING: begin
-                        if (!consumer_read_valid[current_consumer[i]]) begin
-                            consumer_read_ready[current_consumer[i]] <= 0;
-                            controller_state[i] <= IDLE;
-                        end
-                    end
-                    WRITE_RELAYING: begin
-                        if (WRITE_ENABLE && !consumer_write_valid[current_consumer[i]]) begin
-                            consumer_write_ready[current_consumer[i]] <= 0;
-                            controller_state[i] <= IDLE;
-                        end
-                    end
-                    default: ;
-                endcase
-            end
-        end
-    end
 endmodule

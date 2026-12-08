@@ -1,0 +1,265 @@
+<mxfile host="app.diagrams.net" modified="2026-12-07T00:00:00.000Z" agent="diagrams.net" version="24.0.0" type="device">
+  <diagram id="mini-tma" name="Mini-TMA">
+    <mxGraphModel dx="800" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="560" pageHeight="750" math="0" shadow="0" background="#ffffff">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Outer Mini-TMA Swimlane -->
+        <mxCell id="mini_tma" value="Mini-TMA" style="swimlane;whiteSpace=wrap;html=1;fontStyle=1;align=center;verticalAlign=middle;horizontal=1;startSize=32;collapsible=1;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=1.5;fontFamily=Roboto Mono;fontSize=15;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="20" y="20" width="520" height="580" as="geometry" />
+        </mxCell>
+
+        <!-- Phase 1: Issue & Warp Control -->
+        <mxCell id="decoder_sched" value="Decoder &amp; Scheduler" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;strokeWidth=1.5;fontFamily=Roboto Mono;fontSize=14;fontStyle=1;" vertex="1" parent="mini_tma">
+          <mxGeometry x="24" y="48" width="472" height="46" as="geometry" />
+        </mxCell>
+
+        <mxCell id="stall_yield" value="Stall &amp; Yield" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;strokeWidth=1.5;fontFamily=Roboto Mono;fontSize=13;fontStyle=1;" vertex="1" parent="mini_tma">
+          <mxGeometry x="24" y="130" width="144" height="54" as="geometry" />
+        </mxCell>
+
+        <mxCell id="copy_queue" value="Copy Queue" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;strokeWidth=1.5;fontFamily=Roboto Mono;fontSize=13;fontStyle=1;" vertex="1" parent="mini_tma">
+          <mxGeometry x="188" y="130" width="144" height="54" as="geometry" />
+        </mxCell>
+
+        <mxCell id="warp_desc" value="Warp Descriptors" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;strokeWidth=1.5;fontFamily=Roboto Mono;fontSize=13;fontStyle=1;" vertex="1" parent="mini_tma">
+          <mxGeometry x="352" y="130" width="144" height="54" as="geometry" />
+        </mxCell>
+
+        <!-- Phase 2: Setup & 2D Tile Engine -->
+        <mxCell id="setup_timer" value="Setup Timer" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;strokeWidth=1.5;fontFamily=Roboto Mono;fontSize=13;fontStyle=1;" vertex="1" parent="mini_tma">
+          <mxGeometry x="24" y="224" width="144" height="54" as="geometry" />
+        </mxCell>
+
+        <mxCell id="addr_gen" value="2D Address Gen" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;strokeWidth=1.5;fontFamily=Roboto Mono;fontSize=13;fontStyle=1;" vertex="1" parent="mini_tma">
+          <mxGeometry x="188" y="224" width="144" height="54" as="geometry" />
+        </mxCell>
+
+        <mxCell id="port_picker" value="Port Picker" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;strokeWidth=1.5;fontFamily=Roboto Mono;fontSize=13;fontStyle=1;" vertex="1" parent="mini_tma">
+          <mxGeometry x="352" y="224" width="144" height="54" as="geometry" />
+        </mxCell>
+
+        <!-- Phase 3: Outstanding Ports -->
+        <mxCell id="port_0" value="Port 0" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=1.5;fontFamily=Roboto Mono;fontSize=13;fontStyle=1;" vertex="1" parent="mini_tma">
+          <mxGeometry x="24" y="320" width="106" height="54" as="geometry" />
+        </mxCell>
+
+        <mxCell id="port_1" value="Port 1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=1.5;fontFamily=Roboto Mono;fontSize=13;fontStyle=1;" vertex="1" parent="mini_tma">
+          <mxGeometry x="146" y="320" width="106" height="54" as="geometry" />
+        </mxCell>
+
+        <mxCell id="port_2" value="Port 2" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=1.5;fontFamily=Roboto Mono;fontSize=13;fontStyle=1;" vertex="1" parent="mini_tma">
+          <mxGeometry x="268" y="320" width="106" height="54" as="geometry" />
+        </mxCell>
+
+        <mxCell id="port_3" value="Port 3" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=1.5;fontFamily=Roboto Mono;fontSize=13;fontStyle=1;" vertex="1" parent="mini_tma">
+          <mxGeometry x="390" y="320" width="106" height="54" as="geometry" />
+        </mxCell>
+
+        <!-- Phase 4: Memory Interfaces & Storage -->
+        <mxCell id="banked_ctrl" value="Banked Controller" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=1.5;fontFamily=Roboto Mono;fontSize=13;fontStyle=1;" vertex="1" parent="mini_tma">
+          <mxGeometry x="24" y="416" width="228" height="50" as="geometry" />
+        </mxCell>
+
+        <mxCell id="shared_arb" value="Shared Write Arbiter" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;strokeWidth=1.5;fontFamily=Roboto Mono;fontSize=13;fontStyle=1;" vertex="1" parent="mini_tma">
+          <mxGeometry x="268" y="416" width="228" height="50" as="geometry" />
+        </mxCell>
+
+        <mxCell id="global_mem" value="Global Data Memory" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;strokeWidth=1.5;fontFamily=Roboto Mono;fontSize=13;fontStyle=1;" vertex="1" parent="mini_tma">
+          <mxGeometry x="24" y="500" width="228" height="54" as="geometry" />
+        </mxCell>
+
+        <mxCell id="shared_mem" value="Shared Memory" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;strokeWidth=1.5;fontFamily=Roboto Mono;fontSize=13;fontStyle=1;" vertex="1" parent="mini_tma">
+          <mxGeometry x="268" y="500" width="228" height="54" as="geometry" />
+        </mxCell>
+
+        <!-- Wires (thick unlabeled orthogonal black lines) -->
+        <mxCell id="e_dec_stall" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=2;endArrow=classic;endFill=1;" edge="1" parent="mini_tma" source="decoder_sched" target="stall_yield">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="260" y="112" />
+              <mxPoint x="96" y="112" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="e_dec_queue" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=2;endArrow=classic;endFill=1;" edge="1" parent="mini_tma" source="decoder_sched" target="copy_queue">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e_dec_desc" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=2;endArrow=classic;endFill=1;" edge="1" parent="mini_tma" source="decoder_sched" target="warp_desc">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="260" y="112" />
+              <mxPoint x="424" y="112" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="e_queue_stall" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=2;endArrow=classic;endFill=1;" edge="1" parent="mini_tma" source="copy_queue" target="stall_yield">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e_queue_setup" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=2;endArrow=classic;endFill=1;" edge="1" parent="mini_tma" source="copy_queue" target="setup_timer">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="260" y="204" />
+              <mxPoint x="96" y="204" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="e_queue_addr" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=2;endArrow=classic;endFill=1;" edge="1" parent="mini_tma" source="copy_queue" target="addr_gen">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e_desc_addr" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.75;entryY=0;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=2;endArrow=classic;endFill=1;" edge="1" parent="mini_tma" source="warp_desc" target="addr_gen">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="424" y="204" />
+              <mxPoint x="296" y="204" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="e_setup_addr" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=2;endArrow=classic;endFill=1;" edge="1" parent="mini_tma" source="setup_timer" target="addr_gen">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e_addr_pick" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=2;endArrow=classic;endFill=1;" edge="1" parent="mini_tma" source="addr_gen" target="port_picker">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e_pick_p0" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=2;endArrow=classic;endFill=1;" edge="1" parent="mini_tma" source="port_picker" target="port_0">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="424" y="298" />
+              <mxPoint x="77" y="298" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="e_pick_p1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=2;endArrow=classic;endFill=1;" edge="1" parent="mini_tma" source="port_picker" target="port_1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="424" y="298" />
+              <mxPoint x="199" y="298" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="e_pick_p2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=2;endArrow=classic;endFill=1;" edge="1" parent="mini_tma" source="port_picker" target="port_2">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="424" y="298" />
+              <mxPoint x="321" y="298" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="e_pick_p3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=2;endArrow=classic;endFill=1;" edge="1" parent="mini_tma" source="port_picker" target="port_3">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="424" y="298" />
+              <mxPoint x="443" y="298" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Port collector bus (y=395) to Banked Controller & Shared Write Arbiter -->
+        <mxCell id="e_p0_bus" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;strokeColor=#000000;strokeWidth=2;endArrow=none;endFill=0;" edge="1" parent="mini_tma" source="port_0">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="77" y="395" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="e_p1_bus" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;strokeColor=#000000;strokeWidth=2;endArrow=none;endFill=0;" edge="1" parent="mini_tma" source="port_1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="199" y="395" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="e_p2_bus" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;strokeColor=#000000;strokeWidth=2;endArrow=none;endFill=0;" edge="1" parent="mini_tma" source="port_2">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="321" y="395" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="e_p3_bus" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;strokeColor=#000000;strokeWidth=2;endArrow=none;endFill=0;" edge="1" parent="mini_tma" source="port_3">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="443" y="395" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="e_port_bus_bar" style="rounded=0;html=1;strokeColor=#000000;strokeWidth=2;endArrow=none;endFill=0;" edge="1" parent="mini_tma">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="77" y="395" as="sourcePoint" />
+            <mxPoint x="443" y="395" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="e_bus_ctrl" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=2;startArrow=classic;startFill=1;endArrow=classic;endFill=1;" edge="1" parent="mini_tma" target="banked_ctrl">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="138" y="395" as="sourcePoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="e_bus_arb" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=2;endArrow=classic;endFill=1;" edge="1" parent="mini_tma" target="shared_arb">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="382" y="395" as="sourcePoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Controller <-> Global Data Memory & Arbiter -> Shared Memory -->
+        <mxCell id="e_ctrl_gmem" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=2;startArrow=classic;startFill=1;endArrow=classic;endFill=1;" edge="1" parent="mini_tma" source="banked_ctrl" target="global_mem">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e_arb_smem" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeColor=#000000;strokeWidth=2;endArrow=classic;endFill=1;" edge="1" parent="mini_tma" source="shared_arb" target="shared_mem">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Key Swimlane (matching docs/images/core.png) -->
+        <mxCell id="key_box" value="Key" style="swimlane;whiteSpace=wrap;html=1;fontStyle=1;align=center;verticalAlign=middle;horizontal=1;startSize=24;collapsible=1;fillColor=#f5f5f5;strokeColor=#666666;strokeWidth=1.5;fontFamily=Roboto Mono;fontSize=13;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="20" y="620" width="520" height="110" as="geometry" />
+        </mxCell>
+
+        <mxCell id="key_ctrl_swatch" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;strokeWidth=1.5;" vertex="1" parent="key_box">
+          <mxGeometry x="20" y="38" width="20" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="key_ctrl_lbl" value="Control" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Roboto Mono;fontSize=12;" vertex="1" parent="key_box">
+          <mxGeometry x="48" y="38" width="70" height="20" as="geometry" />
+        </mxCell>
+
+        <mxCell id="key_lmem_swatch" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;strokeWidth=1.5;" vertex="1" parent="key_box">
+          <mxGeometry x="132" y="38" width="20" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="key_lmem_lbl" value="Local Memory" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Roboto Mono;fontSize=12;" vertex="1" parent="key_box">
+          <mxGeometry x="160" y="38" width="110" height="20" as="geometry" />
+        </mxCell>
+
+        <mxCell id="key_gma_swatch" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=1.5;" vertex="1" parent="key_box">
+          <mxGeometry x="296" y="38" width="20" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="key_gma_lbl" value="Global Memory Access" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Roboto Mono;fontSize=12;" vertex="1" parent="key_box">
+          <mxGeometry x="324" y="38" width="175" height="20" as="geometry" />
+        </mxCell>
+
+        <mxCell id="key_comp_swatch" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;strokeWidth=1.5;" vertex="1" parent="key_box">
+          <mxGeometry x="20" y="74" width="20" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="key_comp_lbl" value="Compute" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Roboto Mono;fontSize=12;" vertex="1" parent="key_box">
+          <mxGeometry x="48" y="74" width="70" height="20" as="geometry" />
+        </mxCell>
+
+        <mxCell id="key_gmem_swatch" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;strokeWidth=1.5;" vertex="1" parent="key_box">
+          <mxGeometry x="132" y="74" width="20" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="key_gmem_lbl" value="Global Memory" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Roboto Mono;fontSize=12;" vertex="1" parent="key_box">
+          <mxGeometry x="160" y="74" width="120" height="20" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

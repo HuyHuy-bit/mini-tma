@@ -184,7 +184,7 @@ text(185, 29.5, 'Hopper ~170 cyc', 'FontSize', 8, 'Color', [0.5 0.1 0.1]);
 xlabel('TMA\_SETUP\_CYCLES');
 ylabel('Execution Cycles (\times 10^3)');
 title('(a) Setup Sweep (B_T=4, L32 BW0.25)', 'FontWeight', 'bold');
-xlim([0 1050]); ylim([28 78]); grid on;
+xlim([0 1050]); ylim([28 80]); grid on;
 legend('Location', 'northwest', 'Box', 'off', 'FontSize', 7.5);
 
 % Panel (b): Bisection boundaries vs Hopper 170 cycles
@@ -230,13 +230,14 @@ ylim([0 1300]); grid on; set(gca, 'YGrid', 'on', 'XGrid', 'off');
 legend({'D vs. best SW', 'E vs. best SW', 'Hopper ~170'}, 'Location', 'northwest', 'Box', 'off', 'FontSize', 7.5);
 export_fig(fig4, out_dir, 'fig4_setup_crossover');
 
-%% Figure 5: Sky130A area and pre-route frequency tradeoff
-fig5 = figure('Units', 'inches', 'Position', [1 1 7.1 2.7], 'Color', 'w');
+%% Figure 5: Sky130A area and pre-route frequency progression (flat vs. banked)
+fig5 = figure('Units', 'inches', 'Position', [1 1 7.1 2.75], 'Color', 'w');
 tl5 = tiledlayout(1, 2, 'TileSpacing', 'compact', 'Padding', 'compact');
-tags = {'baseline16_itdiv', 'shared64', 'tma_sb_w1', 'tma_sb_w2'};
-xlabels = {'16b itdiv', '+Shared64', '+TMA+SB (1w)', '+2nd Warp'};
-areas = zeros(1, 4); f_tt = zeros(1, 4); f_ss = zeros(1, 4); flops = zeros(1, 4);
-for i = 1:4
+tags = {'baseline16_itdiv', 'shared64', 'tma_sb_w1', 'tma_sb_banked_w1', 'tma_sb_w2', 'tma_sb_banked_w2'};
+xlabels = {'16b itdiv', '+Shared64', '+TMA 1w (flat)', '+TMA 1w (bank)', '+TMA 2w (flat)', '+TMA 2w (bank)'};
+n_bars = numel(tags);
+areas = zeros(1, n_bars); f_tt = zeros(1, n_bars); f_ss = zeros(1, n_bars); flops = zeros(1, n_bars);
+for i = 1:n_bars
     m = strcmp(synth_tbl.tag, tags{i});
     areas(i) = synth_tbl.cell_area_um2(m) / 1000.0;
     f_tt(i)  = synth_tbl.tt_mhz(m);
@@ -245,27 +246,27 @@ for i = 1:4
 end
 
 nexttile;
-hb5 = bar(areas, 0.58);
+hb5 = bar(areas, 0.62);
 hb5.FaceColor = 'flat';
-hb5.CData = [c_ap; c_c; c_e; c_ref];
+hb5.CData = [c_ap; c_c; 0.49 0.77 0.70; c_e; 0.91 0.62 0.43; c_ref];
 hb5.EdgeColor = 'none';
-set(gca, 'XTickLabel', xlabels, 'XTickLabelRotation', 15);
+set(gca, 'XTickLabel', xlabels, 'XTickLabelRotation', 20);
 ylabel('Synthesized Cell Area (\times 10^3 \mum^2)');
 title('(a) sky130A Area & Flops', 'FontWeight', 'bold');
-ylim([0 980]); grid on; set(gca, 'YGrid', 'on', 'XGrid', 'off');
-for i = 1:4
-    text(i, areas(i) + 22, sprintf('%.0fk\n(%d FF)', areas(i), flops(i)), ...
-        'HorizontalAlignment', 'center', 'FontSize', 7.5);
+ylim([0 1050]); grid on; set(gca, 'YGrid', 'on', 'XGrid', 'off');
+for i = 1:n_bars
+    text(i, areas(i) + 22, sprintf('%.0fk\n(%.1fk FF)', areas(i), flops(i)/1000.0), ...
+        'HorizontalAlignment', 'center', 'FontSize', 7.0);
 end
 
 nexttile;
 hb6 = bar([f_tt; f_ss]', 'grouped');
 hb6(1).FaceColor = c_d;  hb6(1).EdgeColor = 'none';
 hb6(2).FaceColor = c_ss; hb6(2).EdgeColor = 'none';
-set(gca, 'XTickLabel', xlabels, 'XTickLabelRotation', 15);
+set(gca, 'XTickLabel', xlabels, 'XTickLabelRotation', 20);
 ylabel('Pre-Route Frequency (MHz)');
 title('(b) Pre-Route r2r Frequency', 'FontWeight', 'bold');
-ylim([0 270]); grid on; set(gca, 'YGrid', 'on', 'XGrid', 'off');
+ylim([0 300]); grid on; set(gca, 'YGrid', 'on', 'XGrid', 'off');
 legend({'tt (25°C, 1.80V)', 'ss (100°C, 1.60V)'}, 'Location', 'northeast', 'Box', 'off');
 export_fig(fig5, out_dir, 'fig5_sky130_area_fmax');
 

@@ -24,7 +24,7 @@ unit_%: | build
 	@echo '`timescale 1ns/1ns' > build/$*.tmp.v
 	sv2v src/$*.sv >> build/$*.tmp.v
 	mv build/$*.tmp.v build/$*.v
-	iverilog -o build/$*.vvp -s $* -g2012 -P$*.SETUP_CYCLES=$(TMA_SETUP_CYCLES) build/$*.v
+	iverilog -o build/$*.vvp -s $* -g2012 -P$*.SETUP_CYCLES=$(TMA_SETUP_CYCLES) -P$*.WARPS=$(WARPS_PER_CORE) build/$*.v
 	@set -e; \
 	: > results.xml; \
 	RANDOM_SEED=$(RANDOM_SEED) LIBPYTHON_LOC=$$(cocotb-config --libpython) MODULE=test.unit_$* \

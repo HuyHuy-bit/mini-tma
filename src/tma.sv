@@ -16,6 +16,7 @@ module tma #(
 ) (
     input wire clk,
     input wire reset,
+    input wire [WARPS-1:0] warp_reset,
 
     input wire [WARP_BITS-1:0] warp,   // the active warp, which owns the decoded instruction
     input wire [2:0] core_state,
@@ -43,6 +44,7 @@ module tma #(
     input wire [NUM_PORTS-1:0] shared_write_ready
 );
     localparam WAIT = 3'b100, EXECUTE = 3'b101;
+    localparam SHARED_OFFSET_BITS = (WARPS > 1) ? (SHARED_ADDR_BITS - $clog2(WARPS)) : SHARED_ADDR_BITS;
 
     reg [7:0] rows [WARPS-1:0], cols [WARPS-1:0], stride [WARPS-1:0];
 
@@ -83,11 +85,18 @@ module tma #(
         always @(posedge clk) begin
             if (reset) begin
                 waiting <= 0;
-            end else if (core_state == WAIT && stall) begin
-                waiting[warp] <= 1;
-                limit[warp] <= decoded_tma_wait ? decoded_immediate[0] : decoded_tma_ld;
-            end else if (core_state == EXECUTE) begin
-                waiting[warp] <= 0;
+            end else begin
+                if (core_state == WAIT && stall) begin
+                    waiting[warp] <= 1;
+                    limit[warp] <= decoded_tma_wait ? decoded_immediate[0] : decoded_tma_ld;
+                end else if (core_state == EXECUTE) begin
+                    waiting[warp] <= 0;
+                end
+                for (int w = 0; w < WARPS; w++) begin
+                    if (warp_reset[w]) begin
+                        waiting[w] <= 0;
+                    end
+                end
             end
         end
         for (genvar w = 0; w < WARPS; w++) begin : blocked
@@ -139,6 +148,13 @@ module tma #(
                     default: ;
                 endcase
             end
+            for (int w = 0; w < WARPS; w++) begin
+                if (warp_reset[w]) begin
+                    rows[w] <= 0;
+                    cols[w] <= 0;
+                    stride[w] <= 0;
+                end
+            end
 
             if (push) begin
                 fifo_base[tail] <= rs;
@@ -159,7 +175,11 @@ module tma #(
                 rows_left <= cols[owner] == 0 ? 8'd0 : rows[owner];
             end
             if (issue) begin
-                dst_ptr <= dst_ptr + 1;
+                if (WARPS > 1) begin
+                    dst_ptr[SHARED_OFFSET_BITS-1:0] <= dst_ptr[SHARED_OFFSET_BITS-1:0] + 1'b1;
+                end else begin
+                    dst_ptr <= dst_ptr + 1'b1;
+                end
                 if (col == cols[owner] - 8'd1) begin
                     col <= 0;
                     row_ptr <= row_ptr + ADDR_BITS'(stride[owner]);

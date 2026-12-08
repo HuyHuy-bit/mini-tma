@@ -30,20 +30,20 @@ Each kernel runs with added memory latency (`MEM_LATENCY`) and limited bandwidth
 
 **In short:** copying tiles in hardware pays off when memory is slow and when few threads share each copy. Software double buffering can hide latency too, but it pays for it in instructions; the engine hides latency without that cost.
 
-1. **The engine with double buffering (E) is the fastest tiled kernel in every configuration we ran.** At 4 lanes and 1 warp it is 11.7% faster than the best software-tiled kernel with ideal memory, and 9.4% faster with slow memory (L32 BW0.25).
+1. **The engine with double buffering (E) is the fastest tiled kernel in every configuration we ran.** At 4 lanes and 1 warp it is 12.1% faster than the best software-tiled kernel with ideal memory, and 8.9% faster with slow memory (`L32 BW0.25`).
    *What it means:* removing the copy instructions and overlapping the copy with compute both help, at every memory speed.
 2. **Its lead grows when fewer lanes share each copy:** 24–32% over the best software-tiled kernel at 2 lanes per block, 8–12% at 8 lanes ([thread sweep](paper/figures/fig3_h2_threads_sweep.png)).
    *What it means:* with fewer lanes, each lane copies more words, so software copying costs more instructions. This supports the few-threads half of H2.
-3. **Software double buffering (C) helps only under heavy memory pressure.** At 4 lanes and 1 warp it beats plain tiling only in the two bandwidth-limited settings. With L32 BW0.25 it even beats the waiting engine kernel D (40,618 cycles, against 43,791 for B and 41,266 for D). At 2 lanes it loses to B everywhere.
-   *What it means:* H1 holds only partly. Software does hide latency, but at an instruction cost the engine avoids: E beats C by 9.4–15% at 4 lanes.
+3. **Software double buffering (C) helps only under heavy memory pressure.** At 4 lanes and 1 warp it beats plain tiling only in the two bandwidth-limited settings. With `L32 BW0.25` it even beats the waiting engine kernel D (40,618 cycles, against 43,791 for B and 43,355 for D). At 2 lanes it loses to B everywhere.
+   *What it means:* H1 holds only partly. Software does hide latency, but at an instruction cost the engine avoids: E beats C by 8.9–15.0% at 4 lanes.
 4. **With ideal memory, skipping tiling (A′) is fastest** at 2 and 4 lanes per block. Once latency is added, E beats every other kernel.
    *What it means:* staging tiles only pays off when memory is the bottleneck. With free memory it is pure overhead.
-5. **A second warp per core hides the engine's waits,** just as it hides load waits. D's time stalled on the engine falls from 15.0% to 0.2%, and D gets 18% faster with slow memory.
+5. **A second warp per core hides the engine's waits,** just as it hides load waits. D's time stalled on the engine falls from 20.8% to <0.1%, and D gets 22.7% faster with slow memory (43,355 to 33,522 cycles).
    *What it means:* a copy engine and warp switching work together.
-6. **Double buffering makes a fixed per-copy setup cost matter far less.** With ideal memory (4 lanes, 1 warp), D stays ahead of B up to 81 setup cycles per copy, and E up to 522.
+6. **Double buffering makes a fixed per-copy setup cost matter far less.** With ideal memory (4 lanes, 1 warp), D stays ahead of B up to 74 setup cycles per copy, and E up to 533.
    *What it means:* overlapping copies with compute absorbs the engine's startup cost.
-7. **Cost:** at 1 warp, the engine plus the scoreboard, shared-memory and controller changes add 4.2% cell area in sky130 synthesis. But the clock estimate falls from 228 to 156 MHz, because the memory controller's arbiter becomes the critical path.
-   *What it means:* the area is cheap. The arbiter would need redesigning in a real chip.
+7. **Cost:** with a flat 4-channel controller arbiter, adding the engine plus scoreboard added 4.2% cell area (622,238 vs. 597,014 µm²) and dropped the clock estimate from 228 to 156 MHz (`tma_sb_w1`). Partitioning the memory controller into independent per-channel slices recovers pre-route timing to 220 MHz at 1 warp (165 MHz at 2 warps) while cutting cell area to 594,824 µm² (`−0.4%` vs. pre-TMA `shared64`), beating pre-TMA `shared64` software double buffering in wall-clock time (`167.8` vs. `178.1 µs` at `L32 BW0.25`, down from `235.5 µs` flat).
+   *What it means:* partitioning arbitration by channel eliminates the crossbar bottleneck and pays for the engine's area overhead.
 
 ## Limits
 
@@ -83,5 +83,5 @@ python analysis/plot_paper.py                    # writes paper/figures/
 
 ## More detail
 
-- [Architecture, ISA and synthesis](docs/architecture.md): the GPU, the engine, warp switching, the scoreboard, and area and clock results.
+- [Architecture, ISA and synthesis](docs/architecture.md): the GPU, the engine, warp switching, the scoreboard, and area and clock results ([mini-TMA draw.io diagram](docs/images/tma.drawio)).
 - [Verification and full results](docs/verification.md): every kernel listing, all result tables, the setup sweep, and how to read a trace.

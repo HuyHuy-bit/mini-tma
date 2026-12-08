@@ -382,26 +382,26 @@
       "warps": 1,
       "setting": "default",
       "kernel": "D",
-      "cycles": 32824,
+      "cycles": 33016,
       "instructions": 5616,
       "requests": 2304,
-      "global_stall": 0.006916,
+      "global_stall": 0.007269,
       "shared_stall": 0.0,
-      "tma_stall": 0.0363,
-      "bus_utilization": 0.017548
+      "tma_stall": 0.047023,
+      "bus_utilization": 0.017446
     },
     {
       "block_size": 4,
       "warps": 1,
       "setting": "default",
       "kernel": "E",
-      "cycles": 31248,
+      "cycles": 31136,
       "instructions": 5536,
       "requests": 2304,
-      "global_stall": 0.007168,
+      "global_stall": 0.007708,
       "shared_stall": 0.0,
-      "tma_stall": 0.004752,
-      "bus_utilization": 0.018433
+      "tma_stall": 0.003999,
+      "bus_utilization": 0.018499
     },
     {
       "block_size": 4,
@@ -447,26 +447,26 @@
       "warps": 1,
       "setting": "L8",
       "kernel": "D",
-      "cycles": 34253,
+      "cycles": 35062,
       "instructions": 5616,
       "requests": 2304,
-      "global_stall": 0.014145,
+      "global_stall": 0.01369,
       "shared_stall": 0.0,
-      "tma_stall": 0.067673,
-      "bus_utilization": 0.016816
+      "tma_stall": 0.095602,
+      "bus_utilization": 0.016428
     },
     {
       "block_size": 4,
       "warps": 1,
       "setting": "L8",
       "kernel": "E",
-      "cycles": 31874,
+      "cycles": 31838,
       "instructions": 5536,
       "requests": 2304,
-      "global_stall": 0.015091,
+      "global_stall": 0.015076,
       "shared_stall": 0.0,
-      "tma_stall": 0.012,
-      "bus_utilization": 0.018071
+      "tma_stall": 0.018217,
+      "bus_utilization": 0.018092
     },
     {
       "block_size": 4,
@@ -512,26 +512,26 @@
       "warps": 1,
       "setting": "BW05",
       "kernel": "D",
-      "cycles": 33132,
+      "cycles": 33560,
       "instructions": 5616,
       "requests": 2304,
-      "global_stall": 0.012978,
+      "global_stall": 0.013349,
       "shared_stall": 0.0,
-      "tma_stall": 0.038905,
-      "bus_utilization": 0.13908
+      "tma_stall": 0.055319,
+      "bus_utilization": 0.137306
     },
     {
       "block_size": 4,
       "warps": 1,
       "setting": "BW05",
       "kernel": "E",
-      "cycles": 31396,
+      "cycles": 31440,
       "instructions": 5536,
       "requests": 2304,
-      "global_stall": 0.01325,
+      "global_stall": 0.014249,
       "shared_stall": 0.0,
-      "tma_stall": 0.003042,
-      "bus_utilization": 0.14677
+      "tma_stall": 0.006377,
+      "bus_utilization": 0.146565
     },
     {
       "block_size": 4,
@@ -577,26 +577,26 @@
       "warps": 1,
       "setting": "L8_BW025",
       "kernel": "D",
-      "cycles": 34731,
+      "cycles": 35895,
       "instructions": 5616,
       "requests": 2304,
-      "global_stall": 0.024877,
+      "global_stall": 0.02407,
       "shared_stall": 0.0,
-      "tma_stall": 0.072759,
-      "bus_utilization": 0.265354
+      "tma_stall": 0.106338,
+      "bus_utilization": 0.256749
     },
     {
       "block_size": 4,
       "warps": 1,
       "setting": "L8_BW025",
       "kernel": "E",
-      "cycles": 32418,
+      "cycles": 32335,
       "instructions": 5536,
       "requests": 2304,
-      "global_stall": 0.027145,
+      "global_stall": 0.02672,
       "shared_stall": 0.0,
-      "tma_stall": 0.014205,
-      "bus_utilization": 0.284287
+      "tma_stall": 0.021556,
+      "bus_utilization": 0.285016
     },
     {
       "block_size": 4,
@@ -642,26 +642,26 @@
       "warps": 1,
       "setting": "L32_BW025",
       "kernel": "D",
-      "cycles": 41266,
+      "cycles": 43355,
       "instructions": 5616,
       "requests": 2304,
-      "global_stall": 0.087421,
+      "global_stall": 0.068919,
       "shared_stall": 0.0,
-      "tma_stall": 0.15033,
-      "bus_utilization": 0.223332
+      "tma_stall": 0.207992,
+      "bus_utilization": 0.212571
     },
     {
       "block_size": 4,
       "warps": 1,
       "setting": "L32_BW025",
       "kernel": "E",
-      "cycles": 36787,
+      "cycles": 37003,
       "instructions": 5536,
       "requests": 2304,
-      "global_stall": 0.103542,
+      "global_stall": 0.109721,
       "shared_stall": 0.0,
-      "tma_stall": 0.047666,
-      "bus_utilization": 0.250523
+      "tma_stall": 0.053982,
+      "bus_utilization": 0.249061
     },
     {
       "block_size": 8,
@@ -837,13 +837,13 @@
       "warps": 1,
       "setting": "BW05",
       "kernel": "D",
-      "cycles": 16654,
+      "cycles": 16647,
       "instructions": 2816,
       "requests": 1792,
-      "global_stall": 0.021917,
+      "global_stall": 0.021385,
       "shared_stall": 0.0,
-      "tma_stall": 0.033115,
-      "bus_utilization": 0.215204
+      "tma_stall": 0.033219,
+      "bus_utilization": 0.215294
     },
     {
       "block_size": 8,
@@ -902,13 +902,13 @@
       "warps": 1,
       "setting": "L8_BW025",
       "kernel": "D",
-      "cycles": 18066,
+      "cycles": 18067,
       "instructions": 2816,
       "requests": 1792,
-      "global_stall": 0.04597,
+      "global_stall": 0.045968,
       "shared_stall": 0.0,
-      "tma_stall": 0.073923,
-      "bus_utilization": 0.396767
+      "tma_stall": 0.073947,
+      "bus_utilization": 0.396745
     },
     {
       "block_size": 8,
@@ -918,9 +918,9 @@
       "cycles": 16866,
       "instructions": 2776,
       "requests": 1792,
-      "global_stall": 0.054518,
+      "global_stall": 0.054459,
       "shared_stall": 0.0,
-      "tma_stall": 0.014852,
+      "tma_stall": 0.014912,
       "bus_utilization": 0.424997
     },
     {
@@ -980,13 +980,13 @@
       "warps": 1,
       "setting": "L32_BW025",
       "kernel": "E",
-      "cycles": 23910,
+      "cycles": 23907,
       "instructions": 2776,
       "requests": 1792,
-      "global_stall": 0.256754,
+      "global_stall": 0.256661,
       "shared_stall": 0.0,
-      "tma_stall": 0.040632,
-      "bus_utilization": 0.299791
+      "tma_stall": 0.040637,
+      "bus_utilization": 0.299829
     },
     {
       "block_size": 2,
@@ -1097,26 +1097,26 @@
       "warps": 2,
       "setting": "L32_BW025",
       "kernel": "D",
-      "cycles": 64548,
-      "instructions": 11872,
+      "cycles": 65937,
+      "instructions": 11753,
       "requests": 3328,
-      "global_stall": 0.020884,
+      "global_stall": 0.025365,
       "shared_stall": 0.0,
-      "tma_stall": 0.000504,
-      "bus_utilization": 0.206234
+      "tma_stall": 0.005991,
+      "bus_utilization": 0.20189
     },
     {
       "block_size": 2,
       "warps": 2,
       "setting": "L32_BW025",
       "kernel": "E",
-      "cycles": 64179,
-      "instructions": 11620,
+      "cycles": 64260,
+      "instructions": 11674,
       "requests": 3328,
-      "global_stall": 0.021043,
+      "global_stall": 0.02132,
       "shared_stall": 0.0,
       "tma_stall": 0.0,
-      "bus_utilization": 0.20742
+      "bus_utilization": 0.207158
     },
     {
       "block_size": 4,
@@ -1383,13 +1383,13 @@
       "warps": 2,
       "setting": "L8_BW025",
       "kernel": "E",
-      "cycles": 31253,
-      "instructions": 5613,
+      "cycles": 31260,
+      "instructions": 5612,
       "requests": 2304,
-      "global_stall": 0.004848,
+      "global_stall": 0.004814,
       "shared_stall": 0.0,
       "tma_stall": 0.0,
-      "bus_utilization": 0.294884
+      "bus_utilization": 0.294818
     },
     {
       "block_size": 4,
@@ -1435,26 +1435,26 @@
       "warps": 2,
       "setting": "L32_BW025",
       "kernel": "D",
-      "cycles": 33846,
-      "instructions": 5932,
+      "cycles": 33522,
+      "instructions": 5922,
       "requests": 2304,
-      "global_stall": 0.047288,
+      "global_stall": 0.051503,
       "shared_stall": 0.0,
-      "tma_stall": 0.002053,
-      "bus_utilization": 0.272292
+      "tma_stall": 0.000358,
+      "bus_utilization": 0.274924
     },
     {
       "block_size": 4,
       "warps": 2,
       "setting": "L32_BW025",
       "kernel": "E",
-      "cycles": 33031,
-      "instructions": 5833,
+      "cycles": 32895,
+      "instructions": 5824,
       "requests": 2304,
-      "global_stall": 0.031849,
+      "global_stall": 0.038896,
       "shared_stall": 0.0,
-      "tma_stall": 0.007448,
-      "bus_utilization": 0.279011
+      "tma_stall": 0.000912,
+      "bus_utilization": 0.280164
     },
     {
       "block_size": 8,
@@ -1578,13 +1578,13 @@
       "warps": 2,
       "setting": "L32_BW025",
       "kernel": "E",
-      "cycles": 19657,
+      "cycles": 19658,
       "instructions": 2906,
       "requests": 1792,
-      "global_stall": 0.114997,
+      "global_stall": 0.115017,
       "shared_stall": 0.0,
-      "tma_stall": 0.018594,
-      "bus_utilization": 0.364654
+      "tma_stall": 0.018593,
+      "bus_utilization": 0.364635
     }
   ],
   "tma_setup_sweep": [
@@ -1594,7 +1594,7 @@
       "setting": "default",
       "kernel": "D",
       "setup_cycles": 0,
-      "cycles": 32824
+      "cycles": 33016
     },
     {
       "block_size": 4,
@@ -1602,7 +1602,7 @@
       "setting": "default",
       "kernel": "D",
       "setup_cycles": 32,
-      "cycles": 33828
+      "cycles": 34040
     },
     {
       "block_size": 4,
@@ -1610,7 +1610,7 @@
       "setting": "default",
       "kernel": "D",
       "setup_cycles": 64,
-      "cycles": 34852
+      "cycles": 35064
     },
     {
       "block_size": 4,
@@ -1618,7 +1618,7 @@
       "setting": "default",
       "kernel": "D",
       "setup_cycles": 128,
-      "cycles": 36900
+      "cycles": 37112
     },
     {
       "block_size": 4,
@@ -1626,7 +1626,7 @@
       "setting": "default",
       "kernel": "D",
       "setup_cycles": 170,
-      "cycles": 38244
+      "cycles": 38456
     },
     {
       "block_size": 4,
@@ -1634,7 +1634,7 @@
       "setting": "default",
       "kernel": "D",
       "setup_cycles": 256,
-      "cycles": 40996
+      "cycles": 41208
     },
     {
       "block_size": 4,
@@ -1642,7 +1642,7 @@
       "setting": "default",
       "kernel": "D",
       "setup_cycles": 512,
-      "cycles": 49188
+      "cycles": 49400
     },
     {
       "block_size": 4,
@@ -1650,7 +1650,7 @@
       "setting": "default",
       "kernel": "D",
       "setup_cycles": 1024,
-      "cycles": 65572
+      "cycles": 65784
     },
     {
       "block_size": 4,
@@ -1658,7 +1658,7 @@
       "setting": "default",
       "kernel": "E",
       "setup_cycles": 0,
-      "cycles": 31248
+      "cycles": 31136
     },
     {
       "block_size": 4,
@@ -1666,7 +1666,7 @@
       "setting": "default",
       "kernel": "E",
       "setup_cycles": 32,
-      "cycles": 31480
+      "cycles": 31392
     },
     {
       "block_size": 4,
@@ -1674,7 +1674,7 @@
       "setting": "default",
       "kernel": "E",
       "setup_cycles": 64,
-      "cycles": 31736
+      "cycles": 31648
     },
     {
       "block_size": 4,
@@ -1682,7 +1682,7 @@
       "setting": "default",
       "kernel": "E",
       "setup_cycles": 128,
-      "cycles": 32248
+      "cycles": 32160
     },
     {
       "block_size": 4,
@@ -1690,7 +1690,7 @@
       "setting": "default",
       "kernel": "E",
       "setup_cycles": 170,
-      "cycles": 32584
+      "cycles": 32496
     },
     {
       "block_size": 4,
@@ -1698,7 +1698,7 @@
       "setting": "default",
       "kernel": "E",
       "setup_cycles": 256,
-      "cycles": 33272
+      "cycles": 33184
     },
     {
       "block_size": 4,
@@ -1706,7 +1706,7 @@
       "setting": "default",
       "kernel": "E",
       "setup_cycles": 512,
-      "cycles": 35320
+      "cycles": 35232
     },
     {
       "block_size": 4,
@@ -1714,7 +1714,7 @@
       "setting": "default",
       "kernel": "E",
       "setup_cycles": 1024,
-      "cycles": 45441
+      "cycles": 45672
     },
     {
       "block_size": 4,
@@ -1722,7 +1722,7 @@
       "setting": "L32_BW025",
       "kernel": "D",
       "setup_cycles": 0,
-      "cycles": 41266
+      "cycles": 43355
     },
     {
       "block_size": 4,
@@ -1730,7 +1730,7 @@
       "setting": "L32_BW025",
       "kernel": "D",
       "setup_cycles": 32,
-      "cycles": 42290
+      "cycles": 44379
     },
     {
       "block_size": 4,
@@ -1738,7 +1738,7 @@
       "setting": "L32_BW025",
       "kernel": "D",
       "setup_cycles": 64,
-      "cycles": 43314
+      "cycles": 45403
     },
     {
       "block_size": 4,
@@ -1746,7 +1746,7 @@
       "setting": "L32_BW025",
       "kernel": "D",
       "setup_cycles": 128,
-      "cycles": 45362
+      "cycles": 47451
     },
     {
       "block_size": 4,
@@ -1754,7 +1754,7 @@
       "setting": "L32_BW025",
       "kernel": "D",
       "setup_cycles": 170,
-      "cycles": 46706
+      "cycles": 48795
     },
     {
       "block_size": 4,
@@ -1762,7 +1762,7 @@
       "setting": "L32_BW025",
       "kernel": "D",
       "setup_cycles": 256,
-      "cycles": 49458
+      "cycles": 51547
     },
     {
       "block_size": 4,
@@ -1770,7 +1770,7 @@
       "setting": "L32_BW025",
       "kernel": "D",
       "setup_cycles": 512,
-      "cycles": 57650
+      "cycles": 59739
     },
     {
       "block_size": 4,
@@ -1778,7 +1778,7 @@
       "setting": "L32_BW025",
       "kernel": "D",
       "setup_cycles": 1024,
-      "cycles": 74034
+      "cycles": 76123
     },
     {
       "block_size": 4,
@@ -1786,7 +1786,7 @@
       "setting": "L32_BW025",
       "kernel": "E",
       "setup_cycles": 0,
-      "cycles": 36787
+      "cycles": 37003
     },
     {
       "block_size": 4,
@@ -1794,7 +1794,7 @@
       "setting": "L32_BW025",
       "kernel": "E",
       "setup_cycles": 32,
-      "cycles": 37486
+      "cycles": 37379
     },
     {
       "block_size": 4,
@@ -1802,7 +1802,7 @@
       "setting": "L32_BW025",
       "kernel": "E",
       "setup_cycles": 64,
-      "cycles": 37387
+      "cycles": 37635
     },
     {
       "block_size": 4,
@@ -1810,7 +1810,7 @@
       "setting": "L32_BW025",
       "kernel": "E",
       "setup_cycles": 128,
-      "cycles": 37902
+      "cycles": 37843
     },
     {
       "block_size": 4,
@@ -1818,7 +1818,7 @@
       "setting": "L32_BW025",
       "kernel": "E",
       "setup_cycles": 170,
-      "cycles": 38207
+      "cycles": 38315
     },
     {
       "block_size": 4,
@@ -1826,7 +1826,7 @@
       "setting": "L32_BW025",
       "kernel": "E",
       "setup_cycles": 256,
-      "cycles": 38882
+      "cycles": 39171
     },
     {
       "block_size": 4,
@@ -1834,7 +1834,7 @@
       "setting": "L32_BW025",
       "kernel": "E",
       "setup_cycles": 512,
-      "cycles": 40354
+      "cycles": 40731
     },
     {
       "block_size": 4,
@@ -1842,7 +1842,7 @@
       "setting": "L32_BW025",
       "kernel": "E",
       "setup_cycles": 1024,
-      "cycles": 52773
+      "cycles": 55064
     },
     {
       "block_size": 4,
@@ -1890,7 +1890,7 @@
       "setting": "default",
       "kernel": "D",
       "setup_cycles": 256,
-      "cycles": 31315
+      "cycles": 31302
     },
     {
       "block_size": 4,
@@ -1898,7 +1898,7 @@
       "setting": "default",
       "kernel": "D",
       "setup_cycles": 512,
-      "cycles": 32384
+      "cycles": 32326
     },
     {
       "block_size": 4,
@@ -1906,7 +1906,7 @@
       "setting": "default",
       "kernel": "D",
       "setup_cycles": 1024,
-      "cycles": 37221
+      "cycles": 37350
     },
     {
       "block_size": 4,
@@ -1962,7 +1962,7 @@
       "setting": "default",
       "kernel": "E",
       "setup_cycles": 512,
-      "cycles": 31658
+      "cycles": 31606
     },
     {
       "block_size": 4,
@@ -1970,7 +1970,7 @@
       "setting": "default",
       "kernel": "E",
       "setup_cycles": 1024,
-      "cycles": 35809
+      "cycles": 35981
     },
     {
       "block_size": 4,
@@ -1978,7 +1978,7 @@
       "setting": "L32_BW025",
       "kernel": "D",
       "setup_cycles": 0,
-      "cycles": 33846
+      "cycles": 33522
     },
     {
       "block_size": 4,
@@ -1986,7 +1986,7 @@
       "setting": "L32_BW025",
       "kernel": "D",
       "setup_cycles": 32,
-      "cycles": 34080
+      "cycles": 34067
     },
     {
       "block_size": 4,
@@ -1994,7 +1994,7 @@
       "setting": "L32_BW025",
       "kernel": "D",
       "setup_cycles": 64,
-      "cycles": 34059
+      "cycles": 34046
     },
     {
       "block_size": 4,
@@ -2002,7 +2002,7 @@
       "setting": "L32_BW025",
       "kernel": "D",
       "setup_cycles": 128,
-      "cycles": 34316
+      "cycles": 34048
     },
     {
       "block_size": 4,
@@ -2010,7 +2010,7 @@
       "setting": "L32_BW025",
       "kernel": "D",
       "setup_cycles": 170,
-      "cycles": 34373
+      "cycles": 34285
     },
     {
       "block_size": 4,
@@ -2018,7 +2018,7 @@
       "setting": "L32_BW025",
       "kernel": "D",
       "setup_cycles": 256,
-      "cycles": 34234
+      "cycles": 34496
     },
     {
       "block_size": 4,
@@ -2026,7 +2026,7 @@
       "setting": "L32_BW025",
       "kernel": "D",
       "setup_cycles": 512,
-      "cycles": 35780
+      "cycles": 35217
     },
     {
       "block_size": 4,
@@ -2034,7 +2034,7 @@
       "setting": "L32_BW025",
       "kernel": "D",
       "setup_cycles": 1024,
-      "cycles": 44413
+      "cycles": 45400
     },
     {
       "block_size": 4,
@@ -2042,7 +2042,7 @@
       "setting": "L32_BW025",
       "kernel": "E",
       "setup_cycles": 0,
-      "cycles": 33031
+      "cycles": 32895
     },
     {
       "block_size": 4,
@@ -2050,7 +2050,7 @@
       "setting": "L32_BW025",
       "kernel": "E",
       "setup_cycles": 32,
-      "cycles": 33120
+      "cycles": 32825
     },
     {
       "block_size": 4,
@@ -2058,7 +2058,7 @@
       "setting": "L32_BW025",
       "kernel": "E",
       "setup_cycles": 64,
-      "cycles": 33135
+      "cycles": 32395
     },
     {
       "block_size": 4,
@@ -2066,7 +2066,7 @@
       "setting": "L32_BW025",
       "kernel": "E",
       "setup_cycles": 128,
-      "cycles": 33116
+      "cycles": 32525
     },
     {
       "block_size": 4,
@@ -2074,7 +2074,7 @@
       "setting": "L32_BW025",
       "kernel": "E",
       "setup_cycles": 170,
-      "cycles": 33038
+      "cycles": 32750
     },
     {
       "block_size": 4,
@@ -2082,7 +2082,7 @@
       "setting": "L32_BW025",
       "kernel": "E",
       "setup_cycles": 256,
-      "cycles": 33047
+      "cycles": 32864
     },
     {
       "block_size": 4,
@@ -2090,7 +2090,7 @@
       "setting": "L32_BW025",
       "kernel": "E",
       "setup_cycles": 512,
-      "cycles": 34473
+      "cycles": 33958
     },
     {
       "block_size": 4,
@@ -2098,7 +2098,7 @@
       "setting": "L32_BW025",
       "kernel": "E",
       "setup_cycles": 1024,
-      "cycles": 42400
+      "cycles": 45480
     }
   ],
   "tma_bisections": [
@@ -2109,10 +2109,10 @@
       "kernel": "D",
       "ref": "B",
       "status": "bracketed",
-      "win_setup": 81,
-      "win_cycles": 35396,
-      "lose_or_tie_setup": 82,
-      "lose_or_tie_cycles": 35428,
+      "win_setup": 74,
+      "win_cycles": 35384,
+      "lose_or_tie_setup": 75,
+      "lose_or_tie_cycles": 35416,
       "after_tie_setup": "",
       "after_tie_cycles": ""
     },
@@ -2123,10 +2123,10 @@
       "kernel": "D",
       "ref": "B",
       "status": "bracketed",
-      "win_setup": 78,
-      "win_cycles": 43762,
-      "lose_or_tie_setup": 79,
-      "lose_or_tie_cycles": 43794,
+      "win_setup": 13,
+      "win_cycles": 43771,
+      "lose_or_tie_setup": 14,
+      "lose_or_tie_cycles": 43803,
       "after_tie_setup": "",
       "after_tie_cycles": ""
     },
@@ -2137,10 +2137,10 @@
       "kernel": "D",
       "ref": "B",
       "status": "bracketed",
-      "win_setup": 876,
-      "win_cycles": 35154,
-      "lose_or_tie_setup": 877,
-      "lose_or_tie_cycles": 35182,
+      "win_setup": 869,
+      "win_cycles": 35151,
+      "lose_or_tie_setup": 870,
+      "lose_or_tie_cycles": 35183,
       "after_tie_setup": "",
       "after_tie_cycles": ""
     },
@@ -2151,10 +2151,10 @@
       "kernel": "D",
       "ref": "B",
       "status": "bracketed",
-      "win_setup": 837,
-      "win_cycles": 38975,
-      "lose_or_tie_setup": 838,
-      "lose_or_tie_cycles": 39098,
+      "win_setup": 762,
+      "win_cycles": 38801,
+      "lose_or_tie_setup": 763,
+      "lose_or_tie_cycles": 40759,
       "after_tie_setup": "",
       "after_tie_cycles": ""
     },
@@ -2165,12 +2165,12 @@
       "kernel": "D",
       "ref": "C",
       "status": "bracketed",
-      "win_setup": 111,
-      "win_cycles": 36356,
-      "lose_or_tie_setup": 112,
-      "lose_or_tie_cycles": 36388,
-      "after_tie_setup": "",
-      "after_tie_cycles": ""
+      "win_setup": 104,
+      "win_cycles": 36344,
+      "lose_or_tie_setup": 105,
+      "lose_or_tie_cycles": 36376,
+      "after_tie_setup": 106,
+      "after_tie_cycles": 36408
     },
     {
       "block_size": 4,
@@ -2180,9 +2180,9 @@
       "ref": "C",
       "status": "loses_at_0",
       "win_setup": "",
-      "win_cycles": 41266,
+      "win_cycles": 43355,
       "lose_or_tie_setup": 0,
-      "lose_or_tie_cycles": 41266,
+      "lose_or_tie_cycles": 43355,
       "after_tie_setup": "",
       "after_tie_cycles": ""
     },
@@ -2193,10 +2193,10 @@
       "kernel": "D",
       "ref": "C",
       "status": "bracketed",
-      "win_setup": 910,
-      "win_cycles": 36112,
-      "lose_or_tie_setup": 911,
-      "lose_or_tie_cycles": 36142,
+      "win_setup": 905,
+      "win_cycles": 36120,
+      "lose_or_tie_setup": 906,
+      "lose_or_tie_cycles": 36164,
       "after_tie_setup": "",
       "after_tie_cycles": ""
     },
@@ -2207,10 +2207,10 @@
       "kernel": "D",
       "ref": "C",
       "status": "bracketed",
-      "win_setup": 766,
-      "win_cycles": 37125,
-      "lose_or_tie_setup": 767,
-      "lose_or_tie_cycles": 38140,
+      "win_setup": 737,
+      "win_cycles": 38061,
+      "lose_or_tie_setup": 738,
+      "lose_or_tie_cycles": 38087,
       "after_tie_setup": "",
       "after_tie_cycles": ""
     },
@@ -2221,11 +2221,11 @@
       "kernel": "E",
       "ref": "B",
       "status": "bracketed",
-      "win_setup": 522,
+      "win_setup": 533,
       "win_cycles": 35400,
-      "lose_or_tie_setup": 523,
+      "lose_or_tie_setup": 534,
       "lose_or_tie_cycles": 35408,
-      "after_tie_setup": 524,
+      "after_tie_setup": 535,
       "after_tie_cycles": 35416
     },
     {
@@ -2235,10 +2235,10 @@
       "kernel": "E",
       "ref": "B",
       "status": "bracketed",
-      "win_setup": 750,
-      "win_cycles": 43647,
-      "lose_or_tie_setup": 751,
-      "lose_or_tie_cycles": 43853,
+      "win_setup": 645,
+      "win_cycles": 42557,
+      "lose_or_tie_setup": 646,
+      "lose_or_tie_cycles": 44803,
       "after_tie_setup": "",
       "after_tie_cycles": ""
     },
@@ -2249,10 +2249,10 @@
       "kernel": "E",
       "ref": "B",
       "status": "bracketed",
-      "win_setup": 991,
-      "win_cycles": 35167,
-      "lose_or_tie_setup": 992,
-      "lose_or_tie_cycles": 35187,
+      "win_setup": 986,
+      "win_cycles": 35152,
+      "lose_or_tie_setup": 987,
+      "lose_or_tie_cycles": 35225,
       "after_tie_setup": "",
       "after_tie_cycles": ""
     },
@@ -2263,10 +2263,10 @@
       "kernel": "E",
       "ref": "B",
       "status": "bracketed",
-      "win_setup": 916,
-      "win_cycles": 38866,
-      "lose_or_tie_setup": 917,
-      "lose_or_tie_cycles": 39068,
+      "win_setup": 817,
+      "win_cycles": 37275,
+      "lose_or_tie_setup": 818,
+      "lose_or_tie_cycles": 39739,
       "after_tie_setup": "",
       "after_tie_cycles": ""
     },
@@ -2277,11 +2277,11 @@
       "kernel": "E",
       "ref": "C",
       "status": "bracketed",
-      "win_setup": 643,
+      "win_setup": 654,
       "win_cycles": 36368,
-      "lose_or_tie_setup": 644,
+      "lose_or_tie_setup": 655,
       "lose_or_tie_cycles": 36376,
-      "after_tie_setup": 645,
+      "after_tie_setup": 656,
       "after_tie_cycles": 36384
     },
     {
@@ -2291,10 +2291,10 @@
       "kernel": "E",
       "ref": "C",
       "status": "bracketed",
-      "win_setup": 526,
-      "win_cycles": 40478,
-      "lose_or_tie_setup": 527,
-      "lose_or_tie_cycles": 41286,
+      "win_setup": 494,
+      "win_cycles": 40611,
+      "lose_or_tie_setup": 495,
+      "lose_or_tie_cycles": 40619,
       "after_tie_setup": "",
       "after_tie_cycles": ""
     },
@@ -2306,7 +2306,7 @@
       "ref": "C",
       "status": "wins_through_1024",
       "win_setup": 1024,
-      "win_cycles": 35809,
+      "win_cycles": 35981,
       "lose_or_tie_setup": "",
       "lose_or_tie_cycles": "",
       "after_tie_setup": "",
@@ -2319,10 +2319,10 @@
       "kernel": "E",
       "ref": "C",
       "status": "bracketed",
-      "win_setup": 884,
-      "win_cycles": 38063,
-      "lose_or_tie_setup": 885,
-      "lose_or_tie_cycles": 38212,
+      "win_setup": 817,
+      "win_cycles": 37275,
+      "lose_or_tie_setup": 818,
+      "lose_or_tie_cycles": 39739,
       "after_tie_setup": "",
       "after_tie_cycles": ""
     },
@@ -2516,9 +2516,9 @@
       "ref": "B",
       "status": "bracketed",
       "win_setup": 981,
-      "win_cycles": 28188,
+      "win_cycles": 28189,
       "lose_or_tie_setup": 982,
-      "lose_or_tie_cycles": 28256,
+      "lose_or_tie_cycles": 28258,
       "after_tie_setup": "",
       "after_tie_cycles": ""
     },
@@ -2544,9 +2544,9 @@
       "ref": "C",
       "status": "bracketed",
       "win_setup": 686,
-      "win_cycles": 26199,
+      "win_cycles": 26194,
       "lose_or_tie_setup": 687,
-      "lose_or_tie_cycles": 26486,
+      "lose_or_tie_cycles": 26484,
       "after_tie_setup": "",
       "after_tie_cycles": ""
     }
@@ -2593,43 +2593,45 @@
       }
     },
     "D_vs_B_b8_w1_L32_BW025": {
-      "after_tie": null,
-      "lose_or_tie": {
-        "cycles": 28261,
-        "setup": 167
-      },
-      "neighborhood": {
-        "150": 28529,
-        "158": 28177,
-        "162": 28196,
-        "164": 28216,
-        "168": 28278,
-        "170": 28312,
-        "174": 28394,
-        "182": 28481,
-        "198": 28739
-      },
       "status": "bracketed",
-      "target_cycles": 28248,
-      "target_kernel": "B",
-      "win": {
-        "cycles": 28244,
-        "setup": 166
+      "win_setup": 166,
+      "win_cycles": 28244,
+      "lose_or_tie_setup": 167,
+      "lose_or_tie_cycles": 28261,
+      "after_tie_setup": null,
+      "after_tie_cycles": null,
+      "neighborhood": {
+        "162": 28196,
+        "163": 28212,
+        "164": 28216,
+        "165": 28227,
+        "166": 28244,
+        "167": 28261,
+        "168": 28278,
+        "169": 28295,
+        "170": 28312,
+        "171": 28329
       }
     },
     "D_vs_B_b8_w1_default": {
-      "after_tie": null,
-      "lose_or_tie": {
-        "cycles": 17130,
-        "setup": 42
-      },
-      "neighborhood": null,
       "status": "bracketed",
-      "target_cycles": 17125,
-      "target_kernel": "B",
-      "win": {
-        "cycles": 17106,
-        "setup": 41
+      "win_setup": 41,
+      "win_cycles": 17106,
+      "lose_or_tie_setup": 42,
+      "lose_or_tie_cycles": 17130,
+      "after_tie_setup": null,
+      "after_tie_cycles": null,
+      "neighborhood": {
+        "37": 17011,
+        "38": 17016,
+        "39": 17032,
+        "40": 17082,
+        "41": 17106,
+        "42": 17130,
+        "43": 17154,
+        "44": 17178,
+        "45": 17160,
+        "46": 17168
       }
     },
     "D_vs_C_b2_w1_L32_BW025": {
@@ -2673,43 +2675,45 @@
       }
     },
     "D_vs_C_b8_w1_L32_BW025": {
-      "after_tie": null,
-      "lose_or_tie": {
-        "cycles": 26239,
-        "setup": 35
-      },
-      "neighborhood": {
-        "18": 25880,
-        "26": 26038,
-        "30": 26077,
-        "32": 26130,
-        "36": 26222,
-        "38": 26244,
-        "42": 26357,
-        "50": 26425,
-        "66": 26564
-      },
       "status": "bracketed",
-      "target_cycles": 26217,
-      "target_kernel": "C",
-      "win": {
-        "cycles": 26138,
-        "setup": 34
+      "win_setup": 34,
+      "win_cycles": 26138,
+      "lose_or_tie_setup": 35,
+      "lose_or_tie_cycles": 26239,
+      "after_tie_setup": null,
+      "after_tie_cycles": null,
+      "neighborhood": {
+        "30": 26077,
+        "31": 26105,
+        "32": 26130,
+        "33": 26113,
+        "34": 26138,
+        "35": 26239,
+        "36": 26222,
+        "37": 26232,
+        "38": 26244,
+        "39": 26248
       }
     },
     "D_vs_C_b8_w1_default": {
-      "after_tie": null,
-      "lose_or_tie": {
-        "cycles": 17240,
-        "setup": 52
-      },
-      "neighborhood": null,
       "status": "bracketed",
-      "target_cycles": 17225,
-      "target_kernel": "C",
-      "win": {
-        "cycles": 17224,
-        "setup": 51
+      "win_setup": 51,
+      "win_cycles": 17224,
+      "lose_or_tie_setup": 52,
+      "lose_or_tie_cycles": 17240,
+      "after_tie_setup": null,
+      "after_tie_cycles": null,
+      "neighborhood": {
+        "47": 17176,
+        "48": 17184,
+        "49": 17192,
+        "50": 17208,
+        "51": 17224,
+        "52": 17240,
+        "53": 17256,
+        "54": 17272,
+        "55": 17288,
+        "56": 17336
       }
     },
     "E_vs_B_b2_w1_L32_BW025": {
@@ -2753,46 +2757,45 @@
       }
     },
     "E_vs_B_b8_w1_L32_BW025": {
-      "after_tie": null,
-      "lose_or_tie": {
-        "cycles": 28256,
-        "setup": 982
-      },
-      "neighborhood": {
-        "1013": 28970,
-        "965": 27719,
-        "973": 27986,
-        "977": 28127,
-        "979": 28157,
-        "983": 28272,
-        "985": 28304,
-        "989": 28448,
-        "997": 28707
-      },
       "status": "bracketed",
-      "target_cycles": 28248,
-      "target_kernel": "B",
-      "win": {
-        "cycles": 28188,
-        "setup": 981
+      "win_setup": 981,
+      "win_cycles": 28189,
+      "lose_or_tie_setup": 982,
+      "lose_or_tie_cycles": 28258,
+      "after_tie_setup": null,
+      "after_tie_cycles": null,
+      "neighborhood": {
+        "977": 28127,
+        "978": 28142,
+        "979": 28157,
+        "980": 28173,
+        "981": 28189,
+        "982": 28258,
+        "983": 28274,
+        "984": 28290,
+        "985": 28306,
+        "986": 28324
       }
     },
     "E_vs_B_b8_w1_default": {
-      "after_tie": {
-        "cycles": 17129,
-        "setup": 358
-      },
-      "lose_or_tie": {
-        "cycles": 17125,
-        "setup": 357
-      },
-      "neighborhood": null,
       "status": "bracketed",
-      "target_cycles": 17125,
-      "target_kernel": "B",
-      "win": {
-        "cycles": 17121,
-        "setup": 356
+      "win_setup": 356,
+      "win_cycles": 17121,
+      "lose_or_tie_setup": 357,
+      "lose_or_tie_cycles": 17125,
+      "after_tie_setup": 358,
+      "after_tie_cycles": 17129,
+      "neighborhood": {
+        "352": 17105,
+        "353": 17109,
+        "354": 17113,
+        "355": 17117,
+        "356": 17121,
+        "357": 17125,
+        "358": 17129,
+        "359": 17133,
+        "360": 17137,
+        "361": 17141
       }
     },
     "E_vs_C_b2_w1_L32_BW025": {
@@ -2836,261 +2839,362 @@
       }
     },
     "E_vs_C_b8_w1_L32_BW025": {
-      "after_tie": null,
-      "lose_or_tie": {
-        "cycles": 26486,
-        "setup": 687
-      },
-      "neighborhood": {
-        "670": 25862,
-        "678": 25994,
-        "682": 25976,
-        "684": 26205,
-        "688": 26259,
-        "690": 26336,
-        "694": 26469,
-        "702": 26345,
-        "718": 26535
-      },
       "status": "bracketed",
-      "target_cycles": 26217,
-      "target_kernel": "C",
-      "win": {
-        "cycles": 26199,
-        "setup": 686
+      "win_setup": 686,
+      "win_cycles": 26194,
+      "lose_or_tie_setup": 687,
+      "lose_or_tie_cycles": 26484,
+      "after_tie_setup": null,
+      "after_tie_cycles": null,
+      "neighborhood": {
+        "682": 25977,
+        "683": 26197,
+        "684": 26210,
+        "685": 26231,
+        "686": 26194,
+        "687": 26484,
+        "688": 26269,
+        "689": 26283,
+        "690": 26336,
+        "691": 26308
       }
     },
     "E_vs_C_b8_w1_default": {
-      "after_tie": {
-        "cycles": 17229,
-        "setup": 383
-      },
-      "lose_or_tie": {
-        "cycles": 17225,
-        "setup": 382
-      },
-      "neighborhood": null,
       "status": "bracketed",
-      "target_cycles": 17225,
-      "target_kernel": "C",
-      "win": {
-        "cycles": 17221,
-        "setup": 381
+      "win_setup": 381,
+      "win_cycles": 17221,
+      "lose_or_tie_setup": 382,
+      "lose_or_tie_cycles": 17225,
+      "after_tie_setup": 383,
+      "after_tie_cycles": 17229,
+      "neighborhood": {
+        "377": 17205,
+        "378": 17209,
+        "379": 17213,
+        "380": 17217,
+        "381": 17221,
+        "382": 17225,
+        "383": 17229,
+        "384": 17233,
+        "385": 17237,
+        "386": 17241
       }
     }
   },
   "tma_bisections_raw": {
     "D_vs_B_w1_L32_BW025": {
-      "after_tie": null,
-      "lose_or_tie": {
-        "cycles": 43794,
-        "setup": 79
-      },
       "status": "bracketed",
-      "target_cycles": 43791,
-      "target_kernel": "B",
-      "win": {
-        "cycles": 43762,
-        "setup": 78
+      "win_setup": 13,
+      "win_cycles": 43771,
+      "lose_or_tie_setup": 14,
+      "lose_or_tie_cycles": 43803,
+      "after_tie_setup": null,
+      "after_tie_cycles": null,
+      "neighborhood": {
+        "9": 43643,
+        "10": 43675,
+        "11": 43707,
+        "12": 43739,
+        "13": 43771,
+        "14": 43803,
+        "15": 43835,
+        "16": 43867,
+        "17": 43899,
+        "18": 43931
       }
     },
     "D_vs_B_w1_default": {
-      "after_tie": null,
-      "lose_or_tie": {
-        "cycles": 35428,
-        "setup": 82
-      },
       "status": "bracketed",
-      "target_cycles": 35408,
-      "target_kernel": "B",
-      "win": {
-        "cycles": 35396,
-        "setup": 81
+      "win_setup": 74,
+      "win_cycles": 35384,
+      "lose_or_tie_setup": 75,
+      "lose_or_tie_cycles": 35416,
+      "after_tie_setup": null,
+      "after_tie_cycles": null,
+      "neighborhood": {
+        "70": 35256,
+        "71": 35288,
+        "72": 35320,
+        "73": 35352,
+        "74": 35384,
+        "75": 35416,
+        "76": 35448,
+        "77": 35480,
+        "78": 35512,
+        "79": 35544
       }
     },
     "D_vs_B_w2_L32_BW025": {
-      "after_tie": null,
-      "lose_or_tie": {
-        "cycles": 39098,
-        "setup": 838
-      },
       "status": "bracketed",
-      "target_cycles": 39021,
-      "target_kernel": "B",
-      "win": {
-        "cycles": 38975,
-        "setup": 837
+      "win_setup": 762,
+      "win_cycles": 38801,
+      "lose_or_tie_setup": 763,
+      "lose_or_tie_cycles": 40759,
+      "after_tie_setup": null,
+      "after_tie_cycles": null,
+      "neighborhood": {
+        "758": 38675,
+        "759": 38707,
+        "760": 38739,
+        "761": 38769,
+        "762": 38801,
+        "763": 40759,
+        "764": 40741,
+        "765": 40661,
+        "766": 40649,
+        "767": 41384
       }
     },
     "D_vs_B_w2_default": {
-      "after_tie": null,
-      "lose_or_tie": {
-        "cycles": 35182,
-        "setup": 877
-      },
       "status": "bracketed",
-      "target_cycles": 35173,
-      "target_kernel": "B",
-      "win": {
-        "cycles": 35154,
-        "setup": 876
+      "win_setup": 869,
+      "win_cycles": 35151,
+      "lose_or_tie_setup": 870,
+      "lose_or_tie_cycles": 35183,
+      "after_tie_setup": null,
+      "after_tie_cycles": null,
+      "neighborhood": {
+        "865": 34994,
+        "866": 35026,
+        "867": 35058,
+        "868": 35119,
+        "869": 35151,
+        "870": 35183,
+        "871": 35215,
+        "872": 35247,
+        "873": 35279,
+        "874": 35311
       }
     },
     "D_vs_C_w1_L32_BW025": {
-      "setup0": 41266,
       "status": "loses_at_0",
-      "target": 40618
+      "win_setup": null,
+      "win_cycles": 43355,
+      "lose_or_tie_setup": 0,
+      "lose_or_tie_cycles": 43355,
+      "after_tie_setup": null,
+      "after_tie_cycles": null,
+      "neighborhood": {}
     },
     "D_vs_C_w1_default": {
-      "after_tie": null,
-      "lose_or_tie": {
-        "cycles": 36388,
-        "setup": 112
-      },
       "status": "bracketed",
-      "target_cycles": 36376,
-      "target_kernel": "C",
-      "win": {
-        "cycles": 36356,
-        "setup": 111
+      "win_setup": 104,
+      "win_cycles": 36344,
+      "lose_or_tie_setup": 105,
+      "lose_or_tie_cycles": 36376,
+      "after_tie_setup": 106,
+      "after_tie_cycles": 36408,
+      "neighborhood": {
+        "100": 36216,
+        "101": 36248,
+        "102": 36280,
+        "103": 36312,
+        "104": 36344,
+        "105": 36376,
+        "106": 36408,
+        "107": 36440,
+        "108": 36472,
+        "109": 36504
       }
     },
     "D_vs_C_w2_L32_BW025": {
-      "after_tie": null,
-      "lose_or_tie": {
-        "cycles": 38140,
-        "setup": 767
-      },
       "status": "bracketed",
-      "target_cycles": 38068,
-      "target_kernel": "C",
-      "win": {
-        "cycles": 37125,
-        "setup": 766
+      "win_setup": 737,
+      "win_cycles": 38061,
+      "lose_or_tie_setup": 738,
+      "lose_or_tie_cycles": 38087,
+      "after_tie_setup": null,
+      "after_tie_cycles": null,
+      "neighborhood": {
+        "733": 37982,
+        "734": 38008,
+        "735": 38016,
+        "736": 38042,
+        "737": 38061,
+        "738": 38087,
+        "739": 38113,
+        "740": 38121,
+        "741": 38147,
+        "742": 38179
       }
     },
     "D_vs_C_w2_default": {
-      "after_tie": null,
-      "lose_or_tie": {
-        "cycles": 36142,
-        "setup": 911
-      },
       "status": "bracketed",
-      "target_cycles": 36141,
-      "target_kernel": "C",
-      "win": {
-        "cycles": 36112,
-        "setup": 910
+      "win_setup": 905,
+      "win_cycles": 36120,
+      "lose_or_tie_setup": 906,
+      "lose_or_tie_cycles": 36164,
+      "after_tie_setup": null,
+      "after_tie_cycles": null,
+      "neighborhood": {
+        "901": 36018,
+        "902": 36076,
+        "903": 36060,
+        "904": 36088,
+        "905": 36120,
+        "906": 36164,
+        "907": 36196,
+        "908": 36228,
+        "909": 36238,
+        "910": 36276
       }
     },
     "E_vs_B_w1_L32_BW025": {
-      "after_tie": null,
-      "lose_or_tie": {
-        "cycles": 43853,
-        "setup": 751
-      },
       "status": "bracketed",
-      "target_cycles": 43791,
-      "target_kernel": "B",
-      "win": {
-        "cycles": 43647,
-        "setup": 750
+      "win_setup": 645,
+      "win_cycles": 42557,
+      "lose_or_tie_setup": 646,
+      "lose_or_tie_cycles": 44803,
+      "after_tie_setup": null,
+      "after_tie_cycles": null,
+      "neighborhood": {
+        "641": 42055,
+        "642": 42065,
+        "643": 42506,
+        "644": 42550,
+        "645": 42557,
+        "646": 44803,
+        "647": 44818,
+        "648": 44833,
+        "649": 44827,
+        "650": 44835
       }
     },
     "E_vs_B_w1_default": {
-      "after_tie": {
-        "cycles": 35416,
-        "setup": 524
-      },
-      "lose_or_tie": {
-        "cycles": 35408,
-        "setup": 523
-      },
       "status": "bracketed",
-      "target_cycles": 35408,
-      "target_kernel": "B",
-      "win": {
-        "cycles": 35400,
-        "setup": 522
+      "win_setup": 533,
+      "win_cycles": 35400,
+      "lose_or_tie_setup": 534,
+      "lose_or_tie_cycles": 35408,
+      "after_tie_setup": 535,
+      "after_tie_cycles": 35416,
+      "neighborhood": {
+        "529": 35368,
+        "530": 35376,
+        "531": 35384,
+        "532": 35392,
+        "533": 35400,
+        "534": 35408,
+        "535": 35416,
+        "536": 35424,
+        "537": 35432,
+        "538": 35440
       }
     },
     "E_vs_B_w2_L32_BW025": {
-      "after_tie": null,
-      "lose_or_tie": {
-        "cycles": 39068,
-        "setup": 917
-      },
       "status": "bracketed",
-      "target_cycles": 39021,
-      "target_kernel": "B",
-      "win": {
-        "cycles": 38866,
-        "setup": 916
+      "win_setup": 817,
+      "win_cycles": 37275,
+      "lose_or_tie_setup": 818,
+      "lose_or_tie_cycles": 39739,
+      "after_tie_setup": null,
+      "after_tie_cycles": null,
+      "neighborhood": {
+        "813": 37338,
+        "814": 36930,
+        "815": 36981,
+        "816": 36944,
+        "817": 37275,
+        "818": 39739,
+        "819": 39770,
+        "820": 39796,
+        "821": 39822,
+        "822": 39848
       }
     },
     "E_vs_B_w2_default": {
-      "after_tie": null,
-      "lose_or_tie": {
-        "cycles": 35187,
-        "setup": 992
-      },
       "status": "bracketed",
-      "target_cycles": 35173,
-      "target_kernel": "B",
-      "win": {
-        "cycles": 35167,
-        "setup": 991
+      "win_setup": 986,
+      "win_cycles": 35152,
+      "lose_or_tie_setup": 987,
+      "lose_or_tie_cycles": 35225,
+      "after_tie_setup": null,
+      "after_tie_cycles": null,
+      "neighborhood": {
+        "982": 35092,
+        "983": 35121,
+        "984": 35150,
+        "985": 35149,
+        "986": 35152,
+        "987": 35225,
+        "988": 35234,
+        "989": 35213,
+        "990": 35249,
+        "991": 35244
       }
     },
     "E_vs_C_w1_L32_BW025": {
-      "after_tie": null,
-      "lose_or_tie": {
-        "cycles": 41286,
-        "setup": 527
-      },
       "status": "bracketed",
-      "target_cycles": 40618,
-      "target_kernel": "C",
-      "win": {
-        "cycles": 40478,
-        "setup": 526
+      "win_setup": 494,
+      "win_cycles": 40611,
+      "lose_or_tie_setup": 495,
+      "lose_or_tie_cycles": 40619,
+      "after_tie_setup": null,
+      "after_tie_cycles": null,
+      "neighborhood": {
+        "490": 40579,
+        "491": 40587,
+        "492": 40595,
+        "493": 40603,
+        "494": 40611,
+        "495": 40619,
+        "496": 40627,
+        "497": 40635,
+        "498": 40643,
+        "499": 40651
       }
     },
     "E_vs_C_w1_default": {
-      "after_tie": {
-        "cycles": 36384,
-        "setup": 645
-      },
-      "lose_or_tie": {
-        "cycles": 36376,
-        "setup": 644
-      },
       "status": "bracketed",
-      "target_cycles": 36376,
-      "target_kernel": "C",
-      "win": {
-        "cycles": 36368,
-        "setup": 643
+      "win_setup": 654,
+      "win_cycles": 36368,
+      "lose_or_tie_setup": 655,
+      "lose_or_tie_cycles": 36376,
+      "after_tie_setup": 656,
+      "after_tie_cycles": 36384,
+      "neighborhood": {
+        "650": 36336,
+        "651": 36344,
+        "652": 36352,
+        "653": 36360,
+        "654": 36368,
+        "655": 36376,
+        "656": 36384,
+        "657": 36392,
+        "658": 36400,
+        "659": 36408
       }
     },
     "E_vs_C_w2_L32_BW025": {
-      "after_tie": null,
-      "lose_or_tie": {
-        "cycles": 38212,
-        "setup": 885
-      },
       "status": "bracketed",
-      "target_cycles": 38068,
-      "target_kernel": "C",
-      "win": {
-        "cycles": 38063,
-        "setup": 884
+      "win_setup": 817,
+      "win_cycles": 37275,
+      "lose_or_tie_setup": 818,
+      "lose_or_tie_cycles": 39739,
+      "after_tie_setup": null,
+      "after_tie_cycles": null,
+      "neighborhood": {
+        "813": 37338,
+        "814": 36930,
+        "815": 36981,
+        "816": 36944,
+        "817": 37275,
+        "818": 39739,
+        "819": 39770,
+        "820": 39796,
+        "821": 39822,
+        "822": 39848
       }
     },
     "E_vs_C_w2_default": {
-      "setup1024": 35809,
       "status": "wins_through_1024",
-      "target": 36141
+      "win_setup": 1024,
+      "win_cycles": 35981,
+      "lose_or_tie_setup": null,
+      "lose_or_tie_cycles": null,
+      "after_tie_setup": null,
+      "after_tie_cycles": null,
+      "neighborhood": {}
     }
   },
   "sky130_synthesis": [
@@ -3144,7 +3248,7 @@
     },
     {
       "tag": "tma_sb_w1",
-      "label": "1w + mini-TMA + scoreboard",
+      "label": "1w + mini-TMA + scoreboard (flat)",
       "clock_period_ns": 20.0,
       "cell_area_um2": 622238.03,
       "cells": 64469,
@@ -3155,8 +3259,20 @@
       "ss_mhz": 77.08
     },
     {
+      "tag": "tma_sb_banked_w1",
+      "label": "1w + mini-TMA + scoreboard (banked)",
+      "clock_period_ns": 20.0,
+      "cell_area_um2": 594824.23,
+      "cells": 61158,
+      "flops": 7505,
+      "ws_tt_ns": 15.4644,
+      "ws_ss_ns": 11.2657,
+      "tt_mhz": 220.48,
+      "ss_mhz": 114.49
+    },
+    {
       "tag": "tma_sb_w2",
-      "label": "2w + mini-TMA + scoreboard",
+      "label": "2w + mini-TMA + scoreboard (flat)",
       "clock_period_ns": 20.0,
       "cell_area_um2": 829310.37,
       "cells": 85029,
@@ -3165,6 +3281,18 @@
       "ws_ss_ns": 4.918,
       "tt_mhz": 135.72,
       "ss_mhz": 66.3
+    },
+    {
+      "tag": "tma_sb_banked_w2",
+      "label": "2w + mini-TMA + scoreboard (banked)",
+      "clock_period_ns": 20.0,
+      "cell_area_um2": 770756.72,
+      "cells": 76452,
+      "flops": 11119,
+      "ws_tt_ns": 13.951,
+      "ws_ss_ns": 7.3045,
+      "tt_mhz": 165.32,
+      "ss_mhz": 78.77
     }
   ]
 }

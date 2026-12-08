@@ -81,16 +81,16 @@ def fig1_dram_sweep(grid):
 
     axes[0].set_ylabel("Execution Cycles (× 10³)")
     axes[0].annotate(
-        "C (40.6k) < D (41.3k)",
+        "C (40.6k) < D (43.4k)",
         xy=(4 - 0.16, 40.62),
-        xytext=(2.3, 49.5),
+        xytext=(2.15, 50.5),
         fontsize=7.3,
         arrowprops={"arrowstyle": "->", "lw": 0.8, "color": "#333333"},
     )
     axes[1].annotate(
-        "E beats C by 13.2–15.0%",
-        xy=(4 + 0.32, 33.03),
-        xytext=(1.75, 45.5),
+        "E beats C by 13.6–15.0%",
+        xy=(4 + 0.32, 32.90),
+        xytext=(1.70, 45.5),
         fontsize=7.3,
         arrowprops={"arrowstyle": "->", "lw": 0.8, "color": C_E},
         color="#00664B",
@@ -162,13 +162,20 @@ def fig3_h2_threads(grid):
             dx, dy = 0.0, 1.4
             if w == 1 and st == "default":
                 if xi == 0:
-                    dy = -2.8
+                    dx, dy = -0.05, -2.9
                 elif xi == 1:
-                    dx, dy = 0.24, 0.2
+                    dx, dy = 0.25, -0.3
                 elif xi == 2:
-                    dy = -2.9
-            elif w == 1 and st == "L32_BW025" and xi == 1:
-                dy = -2.9
+                    dx, dy = 0.0, -3.0
+            elif w == 1 and st == "L32_BW025":
+                if xi == 0:
+                    dx, dy = 0.08, 1.7
+                elif xi == 1:
+                    dx, dy = 0.0, -3.0
+                elif xi == 2:
+                    dx, dy = 0.22, 0.3
+            elif w == 2 and st == "L32_BW025" and xi == 0:
+                dx, dy = 0.24, -0.2
             ax1.text(xi + dx, yi + dy, f"{yi:.1f}%", ha="center", fontsize=7.2, color=col)
 
     ax1.set_xticks(x)
@@ -230,9 +237,9 @@ def fig4_setup_crossover(grid, setup_rows, bisect_map):
     ax1.set_ylabel("Execution Cycles (× 10³)")
     ax1.set_title("(a) Setup Delay Sweep (B_T=4, L32 BW0.25)")
     ax1.set_xlim(-20, 1060)
-    ax1.set_ylim(28, 78)
+    ax1.set_ylim(28, 80)
     ax1.grid(True, linestyle="--", alpha=0.4)
-    ax1.legend(frameon=False, loc="upper left", fontsize=7.0)
+    ax1.legend(frameon=True, facecolor="white", edgecolor="none", framealpha=0.92, loc="upper left", fontsize=7.0)
 
     regimes = [
         (2, 1, "default", "2L 1w\ndef"),
@@ -281,67 +288,85 @@ def fig4_setup_crossover(grid, setup_rows, bisect_map):
 
 
 def fig5_sky130(synth_rows):
-    order = ["baseline16_itdiv", "shared64", "tma_sb_w1", "tma_sb_w2"]
-    labels = ["16b\nitdiv", "+Shared64\n(pre-TMA)", "+TMA+SB\n(1 warp)", "+2nd Warp\n(TMA+SB)"]
+    order = [
+        "baseline16_itdiv",
+        "shared64",
+        "tma_sb_w1",
+        "tma_sb_banked_w1",
+        "tma_sb_w2",
+        "tma_sb_banked_w2",
+    ]
+    labels = [
+        "16b\nitdiv",
+        "+Shared\n64",
+        "+TMA\n1w flat",
+        "+TMA\n1w bank",
+        "+TMA\n2w flat",
+        "+TMA\n2w bank",
+    ]
     by_tag = {r["tag"]: r for r in synth_rows}
     areas = [float(by_tag[t]["cell_area_um2"]) / 1000.0 for t in order]
     flops = [int(by_tag[t]["flops"]) for t in order]
     f_tt = [float(by_tag[t]["tt_mhz"]) for t in order]
     f_ss = [float(by_tag[t]["ss_mhz"]) for t in order]
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7.2, 2.7))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7.2, 2.75))
     x = np.arange(len(order))
 
-    bars = ax1.bar(x, areas, width=0.55, color=[C_AP, C_C, C_E, C_REF])
+    colors = [C_AP, C_C, "#7EC4B2", C_E, "#E79D6D", C_REF]
+    bars = ax1.bar(x, areas, width=0.62, color=colors)
     for xi, (b, ar, fl) in enumerate(zip(bars, areas, flops)):
-        ax1.text(xi, ar + 18, f"{ar:.0f}k\n({fl:,} FF)", ha="center", va="bottom", fontsize=7.1)
+        ax1.text(xi, ar + 16, f"{ar:.0f}k\n({fl/1000:.1f}k FF)", ha="center", va="bottom", fontsize=6.4)
     ax1.annotate(
-        "+4.2% (+25.2k)",
-        xy=(1.95, areas[2] + 125),
-        xytext=(0.55, 890),
-        fontsize=7.2,
+        "-4.4%\n(-27.4k)",
+        xy=(3, areas[3] + 125),
+        xytext=(1.75, 895),
+        ha="center",
+        fontsize=6.9,
         color="#00664B",
         arrowprops={"arrowstyle": "->", "lw": 0.8, "color": C_E},
     )
     ax1.annotate(
-        "+33.3% (8.2×)",
-        xy=(2.90, areas[3] + 125),
-        xytext=(1.65, 1055),
-        fontsize=7.2,
+        "-7.1% (-58.6k)",
+        xy=(5, areas[5] + 125),
+        xytext=(4.3, 1035),
+        ha="center",
+        fontsize=6.9,
         color="#993D00",
         arrowprops={"arrowstyle": "->", "lw": 0.8, "color": C_REF},
     )
     ax1.set_xticks(x)
-    ax1.set_xticklabels(labels)
+    ax1.set_xticklabels(labels, fontsize=6.9)
     ax1.set_ylabel("Synthesized Cell Area (× 10³ µm²)")
     ax1.set_title("(a) sky130A Area and Sequential Cells")
-    ax1.set_ylim(0, 1180)
+    ax1.set_ylim(0, 1175)
     ax1.grid(axis="y", linestyle="--", alpha=0.4)
     ax1.set_axisbelow(True)
 
-    bw = 0.34
+    bw = 0.36
     b1 = ax2.bar(x - bw / 2, f_tt, width=bw, color=C_D, label="tt (25°C, 1.80V)")
     b2 = ax2.bar(x + bw / 2, f_ss, width=bw, color=C_SS, label="ss (100°C, 1.60V)")
     for b, v in zip(b1, f_tt):
-        ax2.text(b.get_x() + b.get_width() / 2, v + 4, f"{v:.0f}", ha="center", fontsize=7.2)
+        ax2.text(b.get_x() + b.get_width() / 2, v + 4, f"{v:.0f}", ha="center", fontsize=6.7)
     for b, v in zip(b2, f_ss):
-        ax2.text(b.get_x() + b.get_width() / 2, v + 4, f"{v:.0f}", ha="center", fontsize=7.2)
+        ax2.text(b.get_x() + b.get_width() / 2, v + 4, f"{v:.0f}", ha="center", fontsize=6.7)
     ax2.annotate(
-        "4-ch arbiter path\n(6.40 → 7.37 ns)",
-        xy=(1.83, f_tt[2] + 22),
-        xytext=(2.32, 205),
+        "Banked arbiter\n(156 → 220 MHz)",
+        xy=(3 - bw / 2, f_tt[3] + 22),
+        xytext=(2.05, 255),
         ha="center",
-        fontsize=7.0,
-        arrowprops={"arrowstyle": "->", "lw": 0.8, "color": "#333333"},
+        fontsize=6.8,
+        color="#005580",
+        arrowprops={"arrowstyle": "->", "lw": 0.8, "color": C_D},
     )
     ax2.set_xticks(x)
-    ax2.set_xticklabels(labels)
+    ax2.set_xticklabels(labels, fontsize=6.9)
     ax2.set_ylabel("Pre-Route r2r Frequency (MHz)")
     ax2.set_title("(b) Pre-Route Static Timing")
-    ax2.set_ylim(0, 295)
+    ax2.set_ylim(0, 315)
     ax2.grid(axis="y", linestyle="--", alpha=0.4)
     ax2.set_axisbelow(True)
-    ax2.legend(frameon=False, loc="upper right")
+    ax2.legend(frameon=False, loc="upper right", fontsize=7.2)
 
     fig.tight_layout()
     save_fig(fig, "fig5_sky130_area_fmax")

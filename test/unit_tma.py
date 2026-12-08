@@ -11,8 +11,9 @@ IDLE, BUSY, RELAY = range(3)
 # Cycles from the LD commit edge to the first port valid at SETUP_CYCLES = 0, measured.
 FIRST_ISSUE = 2
 INPUTS = (
-    "warp", "core_state", "decoded_tma_cfg", "decoded_tma_ld", "decoded_tma_wait", "decoded_ret", "decoded_rd_address",
-    "decoded_immediate", "rs", "rt", "mem_read_ready", "mem_read_data", "shared_write_ready",
+    "warp", "warp_reset", "core_state", "decoded_tma_cfg", "decoded_tma_ld", "decoded_tma_wait",
+    "decoded_ret", "decoded_rd_address", "decoded_immediate", "rs", "rt", "mem_read_ready",
+    "mem_read_data", "shared_write_ready",
 )
 
 
@@ -283,3 +284,39 @@ async def test_ld_on_the_pop_cycle(dut):
         await wait_until(dut, 0)
         assert env.words == {**tile(0x100, 1, 4, 0, 0), **tile(0x200, 1, 4, 0, 8)}, delay
     assert hits, "no delay put the LD on the pop cycle"
+
+
+@cocotb.test()
+async def test_warp_reset_clears_descriptor(dut):
+    env = await start(dut)
+    warps = int(dut.WARPS.value)
+    dut.warp.value = 0
+    await describe(dut, 2, 2, 4)
+    if warps > 1:
+        dut.warp.value = 1
+        await describe(dut, 3, 2, 8)
+    dut.warp_reset.value = 1
+    await FallingEdge(dut.clk)
+    dut.warp_reset.value = 0
+    dut.warp.value = 0
+    await ld(dut, 0x100, 0)
+    await wait_until(dut, 0)
+    assert env.words == {}
+    if warps > 1:
+        dut.warp.value = 1
+        await ld(dut, 0x200, 32)
+        await wait_until(dut, 0)
+        assert env.words == tile(0x200, 3, 2, 8, 32)
+
+
+@cocotb.test()
+async def test_dst_ptr_stays_in_warp_partition(dut):
+    env = await start(dut)
+    if int(dut.WARPS.value) <= 1:
+        return
+    dut.warp.value = 0
+    await describe(dut, 1, 4, 0)
+    await ld(dut, 0x100, 30)
+    await wait_until(dut, 0)
+    assert set(env.words) == {30, 31, 0, 1}
+    assert all(addr < 32 for addr in env.words)

@@ -268,6 +268,7 @@ module core #(
     ) tma_instance (
         .clk(clk),
         .reset(reset),
+        .warp_reset(warp_reset),
         .warp(active_warp),
         .core_state(core_state),
         .decoded_tma_cfg(decoded_tma_cfg),
