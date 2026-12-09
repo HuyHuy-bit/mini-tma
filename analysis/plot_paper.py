@@ -11,6 +11,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.patches import Patch
 
 REPO = Path(__file__).resolve().parent.parent
 DATA_DIR = REPO / "analysis" / "data"
@@ -129,7 +130,7 @@ def fig2_stall_breakdown(grid):
             ax.text(xi, tot + 1.5, f"{tot:.1f}k", ha="center", va="bottom", fontsize=7.0)
         ax.set_xticks(x)
         ax.set_xticklabels(short_k)
-        ax.set_title(f"({'abc'[b_idx]}) THREADS_PER_BLOCK = {bs}")
+        ax.set_title(f"({'abc'[b_idx]}) {bs} lanes/block")
         ax.set_ylim(0, max(active + g_st + t_st) * 1.15)
         ax.grid(axis="y", linestyle="--", alpha=0.4)
         ax.set_axisbelow(True)
@@ -450,6 +451,134 @@ def fig6_multi_workload(grid, bisect_map, w_sweep, w_bisect):
     save_fig(fig, "fig6_multi_workload")
 
 
+def _best_sw(cyc_b, cyc_c):
+    return "B" if cyc_b <= cyc_c else "C"
+
+
+def fig7_instr_vs_cycles(grid, w_sweep):
+    """E's cycle reduction vs. its dynamic-instruction reduction, both against best tiled SW min(B, C)."""
+    w_lookup = {(r["workload"], int(r["warps"]), r["dram"], r["kernel"]): r for r in w_sweep}
+    groups = []  # (label, marker, [(x, y, is_l32)])
+    for bs, mk in ((2, "v"), (4, "o"), (8, "^")):
+        pts = []
+        for (b, w, st, k) in sorted(grid):
+            if b != bs or k != "E":
+                continue
+            ref = _best_sw(grid[(bs, w, st, "B")]["cycles"], grid[(bs, w, st, "C")]["cycles"])
+            # 1-warp counts: the kernel's dynamic count; 2-warp trace counts vary with the DRAM setting.
+            x = 1 - grid[(bs, 1, "default", "E")]["instructions"] / grid[(bs, 1, "default", ref)]["instructions"]
+            y = 1 - grid[(bs, w, st, "E")]["cycles"] / grid[(bs, w, st, ref)]["cycles"]
+            pts.append((100 * x, 100 * y, st == "L32_BW025"))
+        groups.append((f"matmul16, {bs} lanes", mk, pts))
+    for wl, mk in (("matmul32", "s"), ("conv2d", "D"), ("transpose32", "P")):
+        pts = []
+        for (name, w, d, k), r in sorted(w_lookup.items()):
+            if name != wl or k != "E":
+                continue
+            ref = _best_sw(int(w_lookup[(wl, w, d, "B")]["cycles"]), int(w_lookup[(wl, w, d, "C")]["cycles"]))
+            x = 1 - int(w_lookup[(wl, 1, "default", "E")]["instructions"]) / int(w_lookup[(wl, 1, "default", ref)]["instructions"])
+            y = 1 - int(r["cycles"]) / int(w_lookup[(wl, w, d, ref)]["cycles"])
+            pts.append((100 * x, 100 * y, d == "L32_BW0.25"))
+        groups.append((wl, mk, pts))
+
+    fig, ax = plt.subplots(figsize=(3.45, 2.75))
+    ax.plot([0, 36], [0, 36], linestyle="--", color="#555555", lw=0.9, zorder=1)
+    ax.text(30.5, 31.6, "y = x", fontsize=7, color="#555555")
+    for lbl, mk, pts in groups:
+        for is_l32, col in ((False, C_D), (True, C_REF)):
+            sel = [(x, y) for x, y, l in pts if l == is_l32]
+            if sel:
+                xs, ys = zip(*sel)
+                ax.scatter(xs, ys, marker=mk, s=22, color=col, edgecolor="white", linewidth=0.4, zorder=3)
+        ax.scatter([], [], marker=mk, s=22, color="#777777", label=lbl)
+    ax.add_artist(ax.legend(handles=[Patch(color=C_D, label="other 4 DRAM settings"), Patch(color=C_REF, label="L32 BW0.25")],
+                            frameon=False, loc="lower right", fontsize=6.0))
+    ax.set_xlim(0, 36)
+    ax.set_ylim(0, 36)
+    ax.set_xlabel("Dynamic-instruction reduction of E (%)")
+    ax.set_ylabel("Cycle reduction of E (%)")
+    ax.grid(True, linestyle="--", alpha=0.4)
+    ax.set_axisbelow(True)
+    ax.legend(frameon=False, loc="upper left", fontsize=6.0, handletextpad=0.2, labelspacing=0.25)
+    fig.tight_layout()
+    save_fig(fig, "fig7_instr_vs_cycle_reduction")
+
+    other = [(x, y) for _, _, pts in groups for x, y, l in pts if not l]
+    l32 = [(x, y) for _, _, pts in groups for x, y, l in pts if l]
+    dev = [abs(y - x) for x, y in other]
+    assert len(other) + len(l32) == 60, "expected 30 matmul16 + 30 multi-workload points"
+    print(f"fig7: non-L32 n={len(other)} mean|y-x|={sum(dev)/len(dev):.2f} pts max={max(dev):.2f} pts; "
+          f"L32 n={len(l32)} y-x range {min(y - x for x, y in l32):.1f}..{max(y - x for x, y in l32):.1f} pts")
+
+
+# Flat-controller E cycles (B_T=4): analysis/data/matmul16_grid.csv at commit 05c3cbb, before channel banking.
+FLAT_E_CYCLES = {(1, "default"): 31248, (1, "L32_BW025"): 36787, (2, "default"): 30781, (2, "L32_BW025"): 33031}
+
+
+def fig8_area_walltime(grid, synth_rows):
+    """Cell area vs. tt wall-clock time; only builds that share the scoreboarded core are plotted."""
+    by_tag = {r["tag"]: r for r in synth_rows}
+
+    def point(tag, cycles):
+        return float(by_tag[tag]["cell_area_um2"]) / 1000.0, cycles / float(by_tag[tag]["tt_mhz"])
+
+    fig, ax = plt.subplots(figsize=(3.45, 2.6))
+    for st, filled in (("L32_BW025", True), ("default", False)):
+        g = lambda w, k: grid[(4, w, st, k)]["cycles"]
+        pts = [
+            ("2w no-TMA, best SW", point("notma_sb_banked_w2", min(g(2, "B"), g(2, "C"))), "#555555", "s"),
+            ("2w TMA flat, E", point("tma_sb_w2", FLAT_E_CYCLES[(2, st)]), C_B, "s"),
+            ("2w TMA banked, E", point("tma_sb_banked_w2", g(2, "E")), C_E, "s"),
+            ("1w TMA flat, E", point("tma_sb_w1", FLAT_E_CYCLES[(1, st)]), C_B, "o"),
+            ("1w TMA banked, E", point("tma_sb_banked_w1", g(1, "E")), C_E, "o"),
+            ("1w no-TMA, best SW", point("notma_sb_banked_w1", min(g(1, "B"), g(1, "C"))), "#555555", "o"),
+        ]
+        for lbl, (x, y), col, mk in pts:
+            ax.scatter(x, y, marker=mk, s=30, color=col if filled else "white", edgecolor=col, linewidth=1.2, zorder=3,
+                       label=lbl if filled else None)
+        for w, ctrl, tma in ((2, 0, 2), (1, 5, 4)):  # matched no-TMA control -> banked TMA build
+            (x0, y0), (x1, y1) = pts[ctrl][1], pts[tma][1]
+            ax.annotate("", xy=(x1, y1), xytext=(x0, y0), arrowprops={"arrowstyle": "->", "lw": 0.8, "color": "#333333"})
+            print(f"fig8 {st}: matched {w}w control -> banked TMA: area {100*(x1/x0-1):+.1f}%, time {100*(y1/y0-1):+.1f}% "
+                  f"({y0:.1f} -> {y1:.1f} us)")
+    ax.scatter([], [], marker="o", s=30, color="white", edgecolor="#555555", label="hollow: default DRAM")
+    ax.set_xlabel("Synthesized cell area (× 10³ µm², sky130A)")
+    ax.set_ylabel("Wall-clock time at tt (µs)")
+    ax.grid(True, linestyle="--", alpha=0.4)
+    ax.set_axisbelow(True)
+    ax.legend(frameon=False, loc="lower right", fontsize=5.9, handletextpad=0.2, labelspacing=0.25)
+    fig.tight_layout()
+    save_fig(fig, "fig8_area_walltime")
+
+
+def fig9_setup_default(grid, setup_rows):
+    """TMA_SETUP_CYCLES sweep at default DRAM, B_T=4, against best tiled SW."""
+    fig, ax = plt.subplots(figsize=(3.45, 2.5))
+    curves = [("D", 1, "1w D", C_D, "--o"), ("E", 1, "1w E", C_E, "-o"), ("D", 2, "2w D", C_B, "--s"), ("E", 2, "2w E", C_REF, "-s")]
+    for k, w, lbl, col, fmt in curves:
+        pts = sorted((int(r["setup_cycles"]), int(r["cycles"]) / 1000.0) for r in setup_rows
+                     if r["kernel"] == k and int(r["warps"]) == w and r["setting"] == "default" and int(r["block_size"]) == 4)
+        xs, ys = zip(*pts)
+        ax.plot(xs, ys, fmt, color=col, lw=1.3, markersize=3.5, label=lbl)
+    best = []
+    for w in (1, 2):
+        ref = _best_sw(grid[(4, w, "default", "B")]["cycles"], grid[(4, w, "default", "C")]["cycles"])
+        best.append((ref, grid[(4, w, "default", ref)]["cycles"] / 1000.0))
+    # 1w and 2w best SW differ by <1%, so both lines share one style and one legend entry.
+    for i, (ref, c) in enumerate(best):
+        ax.axhline(c, linestyle=":", color="#333333", lw=0.9,
+                   label=f"best SW: {best[0][0]} {best[0][1]:.1f}k (1w), {best[1][0]} {best[1][1]:.1f}k (2w)" if i == 0 else None)
+    ax.axvline(170, linestyle=":", color="#991111", lw=1.0)
+    ax.set_xlabel("TMA_SETUP_CYCLES (per copy)")
+    ax.set_ylabel("Cycles (× 10³)")
+    ax.set_xlim(-20, 1060)
+    ax.grid(True, linestyle="--", alpha=0.4)
+    ax.set_axisbelow(True)
+    ax.legend(frameon=False, loc="upper left", fontsize=6.3, ncol=2)
+    fig.tight_layout()
+    save_fig(fig, "fig9_setup_default")
+
+
 def main():
     setup_style()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -479,7 +608,10 @@ def main():
     fig4_setup_crossover(grid, setup_rows, bisect_map)
     fig5_sky130(synth_rows)
     fig6_multi_workload(grid, bisect_map, w_sweep, w_bisect)
-    print(f"Rendered 6 figures in {OUT_DIR}")
+    fig7_instr_vs_cycles(grid, w_sweep)
+    fig8_area_walltime(grid, synth_rows)
+    fig9_setup_default(grid, setup_rows)
+    print(f"Rendered 9 figures in {OUT_DIR}")
 
 
 if __name__ == "__main__":

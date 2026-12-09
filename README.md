@@ -1,64 +1,69 @@
 # Mini-TMA on tiny-gpu
 
-## Problem
+This repository adds a small hardware tile-copy engine, mini-TMA (`TMA.CFG`, `TMA.LD`, `TMA.WAIT`), to [tiny-gpu](https://github.com/adam-maj/tiny-gpu) and measures when it beats loading tiles in software. The GPU is widened to 16 bits and given what a fair software baseline needs: 64 words of shared memory per core, a scoreboarded non-blocking `LDR`, and switching between two resident warps. Every result comes from cycle-exact simulation checked against an ISA golden model, plus sky130A synthesis.
 
-**Which data-loading jobs justify dedicated TMA hardware, and which can stay in software?** Commercial GPU studies evaluate fixed silicon where the engine, thread hierarchy, and setup cost cannot be changed. Here we integrate a parameterized **mini-TMA** engine (`TMA.CFG`, `TMA.LD`, `TMA.WAIT`) into an open-source SystemVerilog GPU ([tiny-gpu](https://github.com/adam-maj/tiny-gpu), extended to 16-bit data/addresses across 2 cores with decoupled shared memory, 1-deep scoreboarded non-blocking `LDR`, 1–2 resident warps, and channel-partitioned arbitration) and compare software vs. hardware tile movement in cycle-exact simulation and `sky130A` ASIC synthesis:
+We test two hypotheses:
 
-- **H1:** With non-blocking loads and double buffering, software hides most DRAM latency, but pays extra instructions and registers for address arithmetic.
-- **H2:** Dedicated tile-copy hardware wins widest when fewer threads share each copy or when addressing is complex.
+- H1: with non-blocking loads, software tiling and double buffering hide most memory latency, but pay for it in copy and address instructions.
+- H2: a hardware copy engine helps most when few threads share each tile copy.
 
-| Kernel | Tile loading strategy |
+Each workload has five kernels that differ in one mechanism at a time:
+
+| Kernel | Tile loading |
 | --- | --- |
-| **A′** | No shared staging: every operand read directly from global memory |
-| **B** | Software tiled: lanes cooperatively load each `4 × 4` tile (`LDR` + `STS`) |
-| **C** | Software double-buffered: overlaps non-blocking `LDR` prefetches across two shared buffers |
-| **D** | Synchronous mini-TMA: one `TMA.LD` replaces B's copy loop, followed by `TMA.WAIT #0` |
-| **E** | Double-buffered mini-TMA: queues the next tile's `TMA.LD` while computing (`TMA.WAIT #1`) |
+| A′ | No shared-memory staging; every operand comes from global memory |
+| B | Lanes copy each `4 × 4` tile with `LDR` + `STS`, then compute |
+| C | B over two buffers, prefetching the next tile with non-blocking `LDR` |
+| D | One `TMA.LD` replaces B's copy loop, followed by `TMA.WAIT #0` |
+| E | D over two buffers; `TMA.WAIT #1` lets the next copy run during compute |
 
 ![Mini-TMA and tiny-gpu RTL architecture](paper/figures/fig0_mini_tma_rtl.png)
 
 ## Results
 
-### 1. DRAM Latency/Bandwidth Sweep & Overlap vs. Instructions (`16 × 16` MatMul, 4 lanes/block)
+### DRAM latency and bandwidth (16 × 16 matmul, 4 lanes per block)
 
 ![DRAM sweep across 1 and 2 warps per core](paper/figures/fig1_dram_sweep_b4.png)
 
-- **Asynchronous overlap beats instruction removal alone:** At 1 warp under the most constrained DRAM (`L32 BW0.25`), software double buffering **C** (`40,618` cycles) beats synchronous TMA **D** (`43,355` cycles).
-- **Double-buffered TMA (E) wins across all settings:** By eliminating 976 copy/address instructions while overlapping transfers, **E** cuts cycles vs. **C** by **8.9–14.5%** at 1 warp and **13.6–15.0%** at 2 warps (even when warp switching drops software stalls to `0.0–2.6%`). With ideal `default` memory, un-staged **A′** remains fastest; staging pays off once DRAM latency or bandwidth limits execution.
+Under the slowest DRAM setting (32-cycle latency, 0.25 requests per cycle, one warp), software double buffering C takes 40,618 cycles and beats synchronous TMA D at 43,355. Double-buffered TMA E beats both at 37,003. E is the fastest tiled kernel in every setting, 8.9 to 14.0% ahead of the best software kernel at one warp and 12.5 to 13.6% at two. With ideal memory, A′ is fastest because staging is pure overhead when loads return at once.
 
 ![Active vs. global and TMA stall breakdown](paper/figures/fig2_stall_breakdown.png)
 
-- **Stall breakdown (`L32 BW0.25`, 1 warp):** **C** roughly halves global stalls (`19.3% → 10.6%`), while **E** drops TMA stalls from `20.8%` (**D**) to `5.4%` (`<0.1%` at 2 warps via stall-parked warp handoff).
+At that slowest setting and one warp, C cuts B's global-memory stall from 19.3% to 10.6% of core time, and E cuts D's TMA stall from 20.8% to 5.4%. With two lanes per block, the software kernels spend nearly all their time issuing instructions.
 
-### 2. Block-Width Scaling (`THREADS_PER_BLOCK ∈ {2, 4, 8}`, H2)
+### Block width (H2)
 
 ![Block-width scaling across 2, 4, and 8 threads per block](paper/figures/fig3_h2_threads_sweep.png)
 
-- Shrinking block width forces software lanes to serialize more tile words (`3,000 → 6,336 → 14,880` instructions in **B**), so **E**'s reduction over best software `min(B, C)` grows from **7.7–8.8%** at 8 lanes/block (`1w`) to **24.2–31.9%** at 2 lanes/block.
+The 16-word tile is shared by 8, 4 or 2 lanes, so B's dynamic instruction count grows from 3,000 to 6,336 to 14,880 while E still issues one `TMA.LD` per tile. E's lead over the best software kernel grows from 7.7 to 8.8% at 8 lanes to 24.2 to 31.9% at 2 lanes (one warp).
 
-### 3. Per-Copy Setup Overhead Sensitivity (`TMA_SETUP_CYCLES`)
+### Per-copy setup cost
 
 ![Setup overhead sweep and exact bisection boundaries](paper/figures/fig4_setup_crossover.png)
 
-- **E** tolerates **494–654** setup cycles at 1 warp (**817 to >1,024** at 2 warps, with exact `0–241` and `0–307` cycle zero-slope ceilings under `default` DRAM for **D** and **E**), absorbing **2.9–5.8×** Hopper's `~170`-cycle end-to-end TMA gap before crossing software double buffering.
+At 4 lanes, E stays ahead of the best software kernel up to 494 to 533 setup cycles per copy at one warp and 817 to 986 at two. D falls behind after 74 cycles at one warp with ideal memory, and loses even at zero setup under the slowest DRAM. Hopper's measured TMA overhead is about 170 cycles, though that is end-to-end latency on a pipelined SM and not directly comparable.
 
-### 4. Sky130A Area, Timing, and Wall-Clock Time (Crossbar Co-Design)
+### Synthesis (sky130A, pre-route)
 
 ![Sky130A cell area, pre-route frequency, and wall-clock time](paper/figures/fig5_sky130_area_fmax.png)
 
-- With a flat 4-channel arbiter, mini-TMA + scoreboard degrades pre-route clock (`228.1 → 156.2 MHz` at 1w; `135.7 MHz` at 2w), making flat **E** slower in wall-clock time (`235.5 µs` 1w; `243.4 µs` 2w) than matched no-TMA **C** controls (`178.1 µs` 1w; `233.0 µs` 2w).
-- Partitioning arbitration into independent per-channel slices removes the controller from the critical path, recovering **220.5 MHz** (1w, `594,824 µm²`, `−0.4%` vs. pre-TMA `shared64`) and **165.3 MHz** (2w, `770,757 µm²`, `+9.2%` vs. the `706,020 µm²` 2w no-TMA control), delivering true wall-clock speedups of **5.8%** at 1 warp (`167.8` vs. `178.1 µs`) and **14.6%** at 2 warps (`199.0` vs. `233.0 µs`).
+With the original four-channel arbiter, which grants channels in a chain, adding the engine's memory ports moved the critical path into the memory controller and cut the typical-corner clock from 228.1 to 156.2 MHz. Arbitrating each channel separately restored 220.5 MHz. Against matched builds without the engine, mini-TMA adds 11.9% cell area and lowers the clock 5.0% at one warp, so E's wall-clock gain shrinks to 4.1 to 7.5%. At two warps it adds 9.2% area at the same clock and cuts wall-clock time by 13.5 to 14.6%.
 
-### 5. Multi-Workload Generalization (Cycle-Exact Verilator)
+### Other workloads (Verilator)
 
 ![Multi-workload E speedup and setup crossover](paper/figures/fig6_multi_workload.png)
 
-- Evaluated via [sim/verilator_runner.cpp](sim/verilator_runner.cpp) (**0-cycle difference** across all 14 `16 × 16` checks vs. Icarus Verilog) across `matmul32` (`32 × 32` GEMM), `conv2d` (`8`-ch `3 × 3` over `18 × 18`, stride `18`), and zero-MAC `transpose32` (`32 × 32`):
-  - **Cycle reduction (`E` vs. best SW):** `11.8–15.8%` on `matmul32`, `4.7–18.6%` on `conv2d`, and `6.8–27.3%` on `transpose32`.
-  - **Setup crossover (`E` vs. best SW):** `645–1,001` cycles on `matmul32` and `585–842` on `conv2d`, narrowing to `192–379` on zero-MAC `transpose32` where no arithmetic hides copy latency (all remaining above Hopper's `~170`-cycle reference).
+A Verilator model of the same RTL ([sim/verilator_runner.cpp](sim/verilator_runner.cpp)) matches Icarus to the cycle on 14 reference runs. Against the best software kernel, E cuts cycles by 11.8 to 15.8% on a 32 × 32 matmul, 4.7 to 18.6% on an 8-channel 3 × 3 convolution, and 6.8 to 27.3% on a 32 × 32 transpose. Its setup-cost boundary is 645 to 1,001 cycles on the matmul and 585 to 842 on the convolution, and drops to 192 to 379 on the transpose, which has no arithmetic to hide a copy behind.
 
-## Reproducing & Docs
+## Reproducing
 
-- **Architecture, ISA, & Synthesis:** [docs/architecture.md](docs/architecture.md) · [tma.drawio](docs/images/tma.drawio)
-- **Full Tables & Kernel Listings:** [docs/verification.md](docs/verification.md)
-- **Quick commands:** `make test` (Icarus + cocotb), `make verilator-check` (14 Verilator vs. Icarus checks), `python3 kernels/test_workloads.py`, `.venv/bin/python sim/sweep_workloads.py`, `python3 analysis/plot_paper.py`.
+Put `.venv/bin` on `PATH` (the Makefile calls `cocotb-config`).
+
+- `make test`: Icarus and cocotb unit and kernel tests.
+- `make verilator-check`: the 14 Verilator runs that must match Icarus.
+- `python sim/sweep_workloads.py`: the multi-workload sweep and setup bisections.
+- `python sim/sweep_matmul16.py 8,2,default 8,2,L8`: rerun the first matmul16 configuration as a check, then add the rest to the grid CSV.
+- `python sim/control_notma.py`: run B and C on the no-TMA control build ([synth/notma.patch](synth/notma.patch)).
+- `python3 analysis/plot_paper.py`: the paper's figures.
+
+Synthesis commands are in [docs/architecture.md](docs/architecture.md), and test details, full result tables and kernel listings are in [docs/verification.md](docs/verification.md).

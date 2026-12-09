@@ -30,15 +30,20 @@ def ensure_compiled_verilog() -> None:
 
 
 def get_verilator_binary(
-    *, warps: int = 1, threads_per_block: int = 4, tma_setup: int = 0
+    *, warps: int = 1, threads_per_block: int = 4, tma_setup: int = 0, notma: bool = False
 ) -> Path:
-    ensure_compiled_verilog()
-    tag = f"gpu_w{warps}_b{threads_per_block}_s{tma_setup}"
+    if notma:
+        build_v = ROOT / "build" / "gpu_notma.v"
+        subprocess.run(["make", "-s", "build/gpu_notma.v"], cwd=ROOT, check=True)
+    else:
+        build_v = BUILD_V
+        ensure_compiled_verilog()
+    tag = f"gpu{'_notma' if notma else ''}_w{warps}_b{threads_per_block}_s{tma_setup}"
     obj_dir = BIN_ROOT / tag
     binary = obj_dir / f"Vgpu_{tag}"
     if (
         binary.exists()
-        and binary.stat().st_mtime >= BUILD_V.stat().st_mtime
+        and binary.stat().st_mtime >= build_v.stat().st_mtime
         and binary.stat().st_mtime >= CPP_SRC.stat().st_mtime
     ):
         return binary
@@ -69,7 +74,7 @@ def get_verilator_binary(
         f"-GWARPS_PER_CORE={warps}",
         f"-GTHREADS_PER_BLOCK={threads_per_block}",
         f"-GTMA_SETUP_CYCLES={tma_setup}",
-        str(BUILD_V),
+        str(build_v),
         str(CPP_SRC),
     ]
     env = os.environ.copy()
@@ -186,11 +191,12 @@ def run_verilator(
     mem_bw: Optional[float] = None,
     verify_golden: bool = True,
     max_cycles: int = 5_000_000,
+    notma: bool = False,
 ) -> Dict[str, int]:
     assert len(program) <= 256, f"Program length {len(program)} exceeds 256-word program memory"
     data_list = [int(x) & 0xFFFF for x in data]
     binary = get_verilator_binary(
-        warps=warps, threads_per_block=threads_per_block, tma_setup=tma_setup
+        warps=warps, threads_per_block=threads_per_block, tma_setup=tma_setup, notma=notma
     )
     channels = 4
     rate = Fraction(str(min(channels, mem_bw) if mem_bw is not None else channels))

@@ -57,8 +57,7 @@ def main() -> None:
         }
         print(f"[{wname}] instructions: {inst_counts}", flush=True)
 
-    # 1. Full 5-DRAM x 5-kernel x 2-warp sweep (150 runs, verify_golden=True on default and L32_BW0.25;
-    #    every run also runs the exact same RTL, and we verify golden on all runs!).
+    # 1. Full 5-DRAM x 5-kernel x 2-warp sweep: 150 runs, each checked against the golden model.
     sweep_rows = []
     sweep_dict: Dict[str, dict] = {}
     for wname, info in loaded.items():

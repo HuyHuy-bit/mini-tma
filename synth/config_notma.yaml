@@ -1,0 +1,7 @@
+DESIGN_NAME: gpu
+# Run make build/gpu_notma.v before synthesis (no-TMA control).
+VERILOG_FILES: dir::../build/gpu_notma.v
+CLOCK_PORT: clk
+# Baseline comparisons stop at OpenROAD.STAPrePNR.
+CLOCK_PERIOD: 20
+SYNTH_STRATEGY: AREA 3

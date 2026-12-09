@@ -42,6 +42,15 @@ compile: | build
 compile_%: | build
 	sv2v -w build/$*.v src/$*.sv
 
+# No-TMA control: src/ minus the engine and its controller ports.
+build/gpu_notma.v: src/*.sv synth/notma.patch | build
+	rm -rf build/notma_src && cp -r src build/notma_src
+	patch -s -d build/notma_src -p1 < synth/notma.patch
+	rm build/notma_src/tma.sv
+	echo '`timescale 1ns/1ns' > $@.tmp
+	sv2v build/notma_src/*.sv >> $@.tmp
+	mv $@.tmp $@
+
 verilator-check: compile
 	$(CURDIR)/.venv/bin/python sim/verify_gate.py
 

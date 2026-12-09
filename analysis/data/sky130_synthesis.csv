@@ -3,6 +3,7 @@ baseline8,8-bit upstream RTL,6.7,168416.52,17820,2284,0.7326,-4.8752,167.58,86.3
 baseline16_scdiv,"16-bit, single-cycle DIV",20.0,412514.38,46742,4212,3.9127,-10.9265,62.16,32.33
 baseline16_itdiv,"16-bit, iterative DIV",20.0,346692.51,38271,4636,15.5788,10.8824,226.18,109.68
 shared64,+ 64w shared/core (pre-TMA),20.0,597013.83,64895,6478,15.615,10.9559,228.05,110.57
+notma_sb_banked_w1,"1w + SB, no TMA (banked control)",20.0,531472.22,57396,6543,15.6892,11.4162,231.98,116.5
 tma_sb_w1,1w + mini-TMA + scoreboard (flat),20.0,622238.03,64469,7531,13.5993,7.0266,156.23,77.08
 tma_sb_banked_w1,1w + mini-TMA + scoreboard (banked),20.0,594824.23,61158,7505,15.4644,11.2657,220.48,114.49
 notma_sb_banked_w2,"2w + SB, no TMA (banked control)",20.0,706019.63,71799,10003,13.8801,7.211,163.4,78.19

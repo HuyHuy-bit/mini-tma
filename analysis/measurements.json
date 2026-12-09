@@ -3247,6 +3247,18 @@
       "ss_mhz": 110.57
     },
     {
+      "tag": "notma_sb_banked_w1",
+      "label": "1w + SB, no TMA (banked control)",
+      "clock_period_ns": 20.0,
+      "cell_area_um2": 531472.22,
+      "cells": 57396,
+      "flops": 6543,
+      "ws_tt_ns": 15.6892,
+      "ws_ss_ns": 11.4162,
+      "tt_mhz": 231.98,
+      "ss_mhz": 116.5
+    },
+    {
       "tag": "tma_sb_w1",
       "label": "1w + mini-TMA + scoreboard (flat)",
       "clock_period_ns": 20.0,
